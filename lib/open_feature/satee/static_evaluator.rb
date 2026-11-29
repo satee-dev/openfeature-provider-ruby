@@ -4,6 +4,7 @@ require "open_feature/sdk"
 
 module OpenFeature
   module Satee
+    # @api private
     # Resolves a flag from the flag set alone, ignoring the evaluation context. Flag files carry no targeting yet;
     # an evaluator that reads the context can take its place behind the same #evaluate.
     class StaticEvaluator

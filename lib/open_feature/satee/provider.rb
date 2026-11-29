@@ -60,7 +60,8 @@ module OpenFeature
       LIVE = ObjectSpace::WeakMap.new
       LIVE_LOCK = Mutex.new
 
-      private_constant :Run, :StderrLogger, :Loaded, :Unchanged, :Refused, :Failed, :Episode, :LIVE, :LIVE_LOCK, :TIMING
+      private_constant :Event, :ResolutionDetails, :REQUEST_TIMEOUT, :SHUTDOWN_GRACE, :TIMING, :REFUSED_MESSAGE, :Run,
+        :StderrLogger, :Loaded, :Unchanged, :Refused, :Failed, :Episode, :LIVE, :LIVE_LOCK
 
       # @api private
       # Threads do not survive a fork, so a child gets its own poller for every provider the parent was running.
