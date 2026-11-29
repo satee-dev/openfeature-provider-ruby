@@ -56,6 +56,16 @@ module OpenFeature
         def error(message) = $stderr.write("#{message}\n")
       end
 
+      LIVE = ObjectSpace::WeakMap.new
+      LIVE_LOCK = Mutex.new
+
+      # Threads do not survive a fork, so a child gets its own poller for every provider the parent was running.
+      def self.resume_after_fork
+        LIVE.keys.each { it.send(:resume_polling) }
+      rescue
+        nil
+      end
+
       attr_reader :metadata
 
       def initialize(sdk_key:, poll_interval: DEFAULT_POLL_INTERVAL, base_url: DEFAULT_BASE_URL, logger: nil,
@@ -141,11 +151,34 @@ module OpenFeature
 
           @episode = nil
           @refused = false
+          LIVE_LOCK.synchronize { LIVE[self] = true }
           run = @run = Run.new
-          @thread = Thread.new { poll_loop(run) }
-          @thread.name = "satee-poller"
+          spawn_poller { poll_loop(run) }
           run
         end
+      end
+
+      def spawn_poller(&)
+        @thread = Thread.new(&)
+        @thread.name = "satee-poller"
+      end
+
+      # The child keeps the held flags and ETag, so it serves at once and its first poll can be a 304. A fork during
+      # init lost the thread that would report the start-up result, so the child's poller reports it instead.
+      def resume_polling
+        forked_run = @run
+        return if @thread&.alive? || forked_run.nil? || forked_run.stopped? || !configuration_attached?
+
+        starting = !forked_run.settled.closed?
+        forked_run.stop
+        run = @run = Run.new
+        log(:info, "Satee: resumed polling for #{@hint} after a fork")
+        spawn_poller do
+          settle(run, startup_attempts(run), at_startup: true) if starting
+          poll_until_stopped(run)
+        end
+      rescue => error
+        log(:error, "Satee: could not resume polling for #{@hint} after a fork (#{error.class})")
       end
 
       def stop
@@ -167,6 +200,10 @@ module OpenFeature
           run.settled.pop
           settle(run, result, at_startup: false)
         end
+        poll_until_stopped(run)
+      end
+
+      def poll_until_stopped(run)
         until run.stopped?
           run.wakeup.pop(timeout: @refused ? [@poll_interval, @timing[:refused_poll]].max : @poll_interval)
           break if run.stopped?
@@ -296,3 +333,5 @@ module OpenFeature
     end
   end
 end
+
+require_relative "fork_hook"

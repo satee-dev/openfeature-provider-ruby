@@ -53,6 +53,8 @@ class FixtureServer
 
   def handle(socket)
     path = socket.gets.to_s.split[1]
+    return unless path
+
     headers = {}
     while (line = socket.gets) && line != "\r\n"
       name, value = line.split(":", 2)
