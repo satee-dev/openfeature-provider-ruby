@@ -60,22 +60,24 @@ module OpenFeature
       LIVE = ObjectSpace::WeakMap.new
       LIVE_LOCK = Mutex.new
 
+      private_constant :Run, :StderrLogger, :Loaded, :Unchanged, :Refused, :Failed, :Episode, :LIVE, :LIVE_LOCK, :TIMING
+
+      # @api private
       # Threads do not survive a fork, so a child gets its own poller for every provider the parent was running.
       def self.resume_after_fork
-        LIVE.keys.each { it.send(:resume_polling) }
+        LIVE.keys.each(&:resume_polling)
       rescue
         nil
       end
 
       attr_reader :metadata
 
-      def initialize(sdk_key:, poll_interval: DEFAULT_POLL_INTERVAL, base_url: DEFAULT_BASE_URL, logger: nil,
-        timing: {})
+      def initialize(sdk_key:, poll_interval: DEFAULT_POLL_INTERVAL, base_url: DEFAULT_BASE_URL, logger: nil)
         key = SdkKey.parse(sdk_key)
         @hint = key.hint
         @fetcher = Fetcher.new(base_url:, path: key.flag_file_path)
         @logger = logger || StderrLogger.new
-        @timing = TIMING.merge(timing)
+        @timing = timing
         @poll_interval = [poll_interval, @timing[:min_poll]].max
         @evaluator = StaticEvaluator.new
         @metadata = ::OpenFeature::SDK::Provider::ProviderMetadata.new(name: "Satee").freeze
@@ -110,6 +112,22 @@ module OpenFeature
 
       def shutdown = @lifecycle.synchronize { stop }
 
+      # @api private
+      # The child keeps the held flags and ETag, so it serves at once and its first poll can be a 304. A fork during
+      # init lost the thread that would report the start-up result, so the child's poller reports it instead.
+      def resume_polling
+        forked_run = @run
+        return if @thread&.alive? || forked_run.nil? || forked_run.stopped? || !configuration_attached?
+
+        starting = !forked_run.settled?
+        forked_run.stop
+        run = @run = Run.new
+        log(:info, "Satee: resumed polling for #{@hint} after a fork")
+        poll_in_background(run, starting:)
+      rescue => error
+        log(:error, "Satee: could not resume polling for #{@hint} after a fork (#{error.class})")
+      end
+
       def fetch_boolean_value(flag_key:, default_value:, evaluation_context: nil) =
         resolve(flag_key, :boolean, default_value, evaluation_context)
 
@@ -129,6 +147,8 @@ module OpenFeature
         resolve(flag_key, :object, default_value, evaluation_context)
 
       private
+
+      def timing = TIMING
 
       def resolve(flag_key, type, default_value, evaluation_context)
         held = @held
@@ -167,21 +187,6 @@ module OpenFeature
         @thread = Thread.new(&)
         @thread.name = "satee-poller"
         @thread.thread_variable_set(:fork_safe, true)
-      end
-
-      # The child keeps the held flags and ETag, so it serves at once and its first poll can be a 304. A fork during
-      # init lost the thread that would report the start-up result, so the child's poller reports it instead.
-      def resume_polling
-        forked_run = @run
-        return if @thread&.alive? || forked_run.nil? || forked_run.stopped? || !configuration_attached?
-
-        starting = !forked_run.settled?
-        forked_run.stop
-        run = @run = Run.new
-        log(:info, "Satee: resumed polling for #{@hint} after a fork")
-        poll_in_background(run, starting:)
-      rescue => error
-        log(:error, "Satee: could not resume polling for #{@hint} after a fork (#{error.class})")
       end
 
       def stop

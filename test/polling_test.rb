@@ -151,7 +151,7 @@ class PollingTest < Minitest::Test
 
   {"below_the_floor" => 0.05, "that_is_huge" => 2**31}.each do |name, interval|
     define_method(:"test_polls_no_faster_than_once_a_second_given_an_interval_#{name}") do
-      start(provider(poll_interval: interval, timing: {}))
+      start(provider(poll_interval: interval, timing: nil))
       seen = @server.requests.size
       sleep 0.3
       assert_equal seen, @server.requests.size

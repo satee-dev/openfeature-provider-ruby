@@ -6,6 +6,7 @@ module OpenFeature
   module Satee
     class ConfigurationError < ArgumentError; end
 
+    # @api private
     class SdkKey
       PREFIX = "satee_server_"
       BROWSER_PREFIX = "satee_client_"

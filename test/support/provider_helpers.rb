@@ -17,6 +17,18 @@ module ProviderHelpers
     %i[debug info warn error].each { |level| define_method(level) { |line| @lines << "#{level}: #{line}" } }
   end
 
+  # Runs the provider on test-sized timings; timing: nil keeps the production ones.
+  class TimedProvider < OpenFeature::Satee::Provider
+    def initialize(timing: TIMING, **options)
+      @test_timing = timing
+      super(**options)
+    end
+
+    private
+
+    def timing = @test_timing || super
+  end
+
   class ThrowingLogger
     %i[debug info warn error].each { |level| define_method(level) { |_| raise "logger down" } }
   end
@@ -35,8 +47,8 @@ module ProviderHelpers
   end
 
   def provider(**options)
-    OpenFeature::Satee::Provider.new(sdk_key: FixtureServer::SDK_KEY, base_url: @server.base_url, poll_interval: POLL,
-      logger: @logger, timing: TIMING, **options)
+    TimedProvider.new(sdk_key: FixtureServer::SDK_KEY, base_url: @server.base_url, poll_interval: POLL, logger: @logger,
+      **options)
   end
 
   def start(provider = self.provider, domain: "test")

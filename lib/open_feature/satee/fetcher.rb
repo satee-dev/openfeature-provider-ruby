@@ -7,6 +7,7 @@ require_relative "version"
 
 module OpenFeature
   module Satee
+    # @api private
     # Downloads the flag file, one connection per request so nothing outlives it, a fork included.
     class Fetcher
       MAX_BODY_BYTES = 4 * 1024 * 1024

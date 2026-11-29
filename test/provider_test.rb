@@ -59,8 +59,8 @@ class ProviderTest < Minitest::Test
   end
 
   def test_names_only_the_key_ending_when_the_key_is_unknown
-    start(OpenFeature::Satee::Provider.new(sdk_key: "satee_server_Ab3dEf5gHj7kMn9pQr2s9876", base_url: @server.base_url,
-      logger: @logger, timing: TIMING))
+    start(TimedProvider.new(sdk_key: "satee_server_Ab3dEf5gHj7kMn9pQr2s9876", base_url: @server.base_url,
+      logger: @logger))
     assert_includes @logger.lines, "error: Satee: SDK key not found. Check SATEE_SDK_KEY. (key ending 9876)"
     path = @server.requests.first.path
     assert_match %r{\A/v1/\h{32}/flags\.json\z}, path

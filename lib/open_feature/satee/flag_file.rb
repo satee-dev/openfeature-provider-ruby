@@ -21,6 +21,7 @@ module OpenFeature
       end
     end
 
+    # @api private
     module FlagFile
       FLAG_FIELDS = %w[state variants defaultVariant metadata].freeze
       STATES = %w[ENABLED DISABLED].freeze
