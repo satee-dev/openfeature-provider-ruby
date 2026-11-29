@@ -1,0 +1,298 @@
+# frozen_string_literal: true
+
+require "open_feature/sdk"
+require_relative "fetcher"
+require_relative "flag_file"
+require_relative "sdk_key"
+require_relative "static_evaluator"
+
+module OpenFeature
+  module Satee
+    # Serves flags from memory and refreshes them on a background thread, so evaluation never waits on the network.
+    class Provider
+      include ::OpenFeature::SDK::Provider::EventEmitter
+
+      Event = ::OpenFeature::SDK::ProviderEvent
+      ResolutionDetails = ::OpenFeature::SDK::Provider::ResolutionDetails
+
+      DEFAULT_BASE_URL = "https://flags.satee.dev"
+      DEFAULT_POLL_INTERVAL = 5
+      REQUEST_TIMEOUT = 5
+      SHUTDOWN_GRACE = 0.2
+      TIMING = {min_poll: 1, startup: 5, startup_retry: 1, stale_after: 60, refused_poll: 60}.freeze
+      REFUSED_MESSAGE = "Request refused (403). Check SATEE_SDK_KEY and the base URL."
+
+      Loaded = Data.define(:changed)
+      Unchanged = Data.define
+      Refused = Data.define(:status)
+      Failed = Data.define(:reason, :ignored_file)
+      Episode = Data.define(:kind, :message)
+
+      # One start of polling. A stopped run never polls or reports again, so a restart cannot leave two loops.
+      class Run
+        attr_reader :startup, :settled, :wakeup
+
+        def initialize
+          @startup = Thread::Queue.new
+          @settled = Thread::Queue.new
+          @wakeup = Thread::Queue.new
+        end
+
+        def stop
+          [@startup, @settled, @wakeup].each(&:close)
+        end
+
+        def stopped? = @wakeup.closed?
+      end
+
+      # Prints what an operator must see; debug and info stay quiet unless a logger is given.
+      class StderrLogger
+        def debug(*) = nil
+
+        def info(*) = nil
+
+        def warn(message) = $stderr.write("#{message}\n")
+
+        def error(message) = $stderr.write("#{message}\n")
+      end
+
+      attr_reader :metadata
+
+      def initialize(sdk_key:, poll_interval: DEFAULT_POLL_INTERVAL, base_url: DEFAULT_BASE_URL, logger: nil,
+        timing: {})
+        key = SdkKey.parse(sdk_key)
+        @hint = key.hint
+        @fetcher = Fetcher.new(base_url:, path: key.flag_file_path)
+        @logger = logger || StderrLogger.new
+        @timing = TIMING.merge(timing)
+        interval = (poll_interval.is_a?(Numeric) && poll_interval.to_f.finite?) ? poll_interval : DEFAULT_POLL_INTERVAL
+        @poll_interval = interval.clamp(@timing[:min_poll]..)
+        @evaluator = StaticEvaluator.new
+        @metadata = ::OpenFeature::SDK::Provider::ProviderMetadata.new(name: "Satee").freeze
+        @held = nil
+        @etag = nil
+        @rejected = nil
+        @run = nil
+        @thread = nil
+        @lifecycle = Mutex.new
+      end
+
+      def inspect = "#<#{self.class.name} #{@hint}>"
+
+      def emits_lifecycle_events? = true
+
+      # Waits for the start-up attempts, at most the start-up window plus one request, then reports Ready or Error.
+      def init(_evaluation_context = nil)
+        run = start
+        return unless run
+
+        result = run.startup.pop(timeout: @timing[:startup] + REQUEST_TIMEOUT)
+        unless result
+          run.startup.close
+          result = run.startup.pop(timeout: 0)
+        end
+        return if run.stopped?
+
+        settle(run, result || Failed.new(reason: "start-up timed out", ignored_file: false), at_startup: true)
+      ensure
+        if run
+          run.startup.close
+          run.settled.close
+        end
+      end
+
+      def shutdown = @lifecycle.synchronize { stop }
+
+      def fetch_boolean_value(flag_key:, default_value:, evaluation_context: nil) =
+        resolve(flag_key, :boolean, default_value, evaluation_context)
+
+      def fetch_string_value(flag_key:, default_value:, evaluation_context: nil) =
+        resolve(flag_key, :string, default_value, evaluation_context)
+
+      def fetch_number_value(flag_key:, default_value:, evaluation_context: nil) =
+        resolve(flag_key, :number, default_value, evaluation_context)
+
+      def fetch_integer_value(flag_key:, default_value:, evaluation_context: nil) =
+        resolve(flag_key, :integer, default_value, evaluation_context)
+
+      def fetch_float_value(flag_key:, default_value:, evaluation_context: nil) =
+        resolve(flag_key, :float, default_value, evaluation_context)
+
+      def fetch_object_value(flag_key:, default_value:, evaluation_context: nil) =
+        resolve(flag_key, :object, default_value, evaluation_context)
+
+      private
+
+      def resolve(flag_key, type, default_value, evaluation_context)
+        held = @held
+        unless held
+          return ResolutionDetails.new(value: default_value, reason: ::OpenFeature::SDK::Provider::Reason::ERROR,
+            error_code: ::OpenFeature::SDK::Provider::ErrorCode::PROVIDER_NOT_READY,
+            error_message: "Satee flags are not loaded yet")
+        end
+        @evaluator.evaluate(held, flag_key:, type:, default_value:, evaluation_context:)
+      end
+
+      # The SDK detaches the provider before shutting it down, so a start that loses the race to a shutdown never polls.
+      def start
+        @lifecycle.synchronize do
+          stop
+          return unless configuration_attached?
+
+          @episode = nil
+          @refused = false
+          run = @run = Run.new
+          @thread = Thread.new { poll_loop(run) }
+          @thread.name = "satee-poller"
+          run
+        end
+      end
+
+      def stop
+        run, thread = @run, @thread
+        run&.stop
+        return unless thread && !thread.equal?(Thread.current)
+
+        thread.join(SHUTDOWN_GRACE) || thread.kill.join(SHUTDOWN_GRACE)
+      end
+
+      # The init thread reports the start-up result, so the SDK records the status before init returns. This thread
+      # waits until that is done, so its own reports always come after.
+      def poll_loop(run)
+        result = startup_attempts(run)
+        begin
+          run.startup << result
+          run.settled.pop
+        rescue ClosedQueueError
+          run.settled.pop
+          settle(run, result, at_startup: false)
+        end
+        until run.stopped?
+          run.wakeup.pop(timeout: @refused ? [@poll_interval, @timing[:refused_poll]].max : @poll_interval)
+          break if run.stopped?
+
+          settle(run, poll(run), at_startup: false)
+        end
+      end
+
+      def startup_attempts(run)
+        deadline = now + @timing[:startup]
+        loop do
+          attempt_at = now
+          result = poll(run, timeout: (deadline - attempt_at).clamp(0.001, REQUEST_TIMEOUT))
+          retry_at = [now, attempt_at + @timing[:startup_retry]].max
+          return result if !result.is_a?(Failed) || retry_at >= deadline || run.stopped?
+
+          log_failed_poll(result)
+          run.wakeup.pop(timeout: [retry_at - now, 0].max)
+        end
+      end
+
+      def settle(run, result, at_startup:)
+        return if run.stopped?
+
+        report(result, at_startup)
+      rescue => error
+        log(:error, "Satee: could not report a poll result for #{@hint} (#{error.class})")
+      end
+
+      def report(result, at_startup)
+        case result
+        when Loaded, Unchanged
+          @last_success_at = now
+          @refused = false
+          if @episode || at_startup
+            log(:info, "Satee: flags for #{@hint} are loading again") if @episode
+            @episode = nil
+            emit_event(Event::PROVIDER_READY)
+          end
+          if result.is_a?(Loaded) && !at_startup && result.changed.any?
+            emit_event(Event::PROVIDER_CONFIGURATION_CHANGED, flags_changed: result.changed)
+          end
+        when Refused
+          @refused = true
+          message = if result.status == 403 then REFUSED_MESSAGE
+          elsif @held then "SDK key no longer valid"
+          else "SDK key not found. Check SATEE_SDK_KEY."
+          end
+          begin_episode(:error, message)
+        when Failed
+          log_failed_poll(result)
+          if !@held
+            begin_episode(:error, "Could not load flags yet", result.reason) if at_startup
+            return
+          end
+
+          emit_event(Event::PROVIDER_READY) if at_startup
+          if now - @last_success_at >= @timing[:stale_after]
+            begin_episode(:stale, "Could not refresh flags; serving the last good values", result.reason)
+          end
+        end
+      end
+
+      # An episode runs from the first failure to the next successful poll. A problem is not reported again while it
+      # persists, and Stale never replaces an Error.
+      def begin_episode(kind, message, reason = nil)
+        return if @episode && (kind == :stale || @episode.message == message)
+
+        @episode = Episode.new(kind:, message:)
+        line = "Satee: #{message} (#{@hint}#{", #{reason}" if reason})"
+        if kind == :error
+          log(:error, line)
+          emit_event(Event::PROVIDER_ERROR, message:)
+        else
+          log(:warn, line)
+          emit_event(Event::PROVIDER_STALE, message:)
+        end
+      end
+
+      def log_failed_poll(result)
+        if result.ignored_file
+          log(:warn, "Satee: ignored a flag file for #{@hint} (#{result.reason})")
+        else
+          log(:debug, "Satee: poll failed for #{@hint} (#{result.reason})")
+        end
+      end
+
+      def poll(run, timeout: REQUEST_TIMEOUT)
+        etag = nil
+        response = @fetcher.get(etag: @etag, timeout:)
+        etag = response.etag
+        return Unchanged.new if response.unchanged?
+        return Refused.new(status: response.status) if [403, 404].include?(response.status)
+        return Failed.new(reason: "HTTP #{response.status}", ignored_file: false) unless response.status == 200
+
+        next_set = FlagFile.parse(response.body, held_revision: @held&.revision)
+        return Failed.new(reason: "closed", ignored_file: false) if run.stopped?
+
+        changed = @held ? @held.changed_keys(next_set) : next_set.flags.keys
+        @last_success_at = now
+        @held = next_set
+        @etag = etag
+        @rejected = nil
+        Loaded.new(changed:)
+      rescue => e
+        reason = describe(e)
+        ignored_file = e.is_a?(FlagFileError) && @rejected != (etag || reason)
+        @rejected = etag || reason if ignored_file
+        Failed.new(reason:, ignored_file:)
+      end
+
+      # Never the message of other errors: some name the host or the URL, and the URL carries the path id.
+      def describe(error)
+        return error.message if error.is_a?(FlagFileError)
+
+        error.class.name.to_s.delete_prefix("OpenFeature::Satee::Fetcher::")
+      end
+
+      # A logger that raises must not cost the event that follows its line.
+      def log(level, line)
+        @logger.public_send(level, line)
+      rescue
+        nil
+      end
+
+      def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    end
+  end
+end

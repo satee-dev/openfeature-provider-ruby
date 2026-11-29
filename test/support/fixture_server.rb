@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "digest"
+require "io/wait"
 require "socket"
 
 # A stand-in for the flag host: serves one key's file the way the contract in satee-app/docs/flag-file.md says.
@@ -9,20 +10,21 @@ class FixtureServer
   PATH = "/v1/e87ce875c863429f8b36180a6e0c3ab3/flags.json"
   EXAMPLE = File.read(File.join(__dir__, "../fixtures/flags.example.json"))
 
-  Request = Struct.new(:path, :headers)
+  Request = Struct.new(:path, :headers, :abandoned)
 
   def self.etag_of(body) = %("#{Digest::SHA256.hexdigest(body)[0, 16]}")
 
   def initialize(body = EXAMPLE, port: 0)
     @requests = []
     @server = TCPServer.new("127.0.0.1", port)
+    @base_url = "http://127.0.0.1:#{@server.addr[1]}"
     @connections = []
     @lock = Mutex.new
     serve(body)
     @acceptor = Thread.new { loop { accept(@server.accept) } }
   end
 
-  def base_url = "http://127.0.0.1:#{@server.addr[1]}"
+  attr_reader :base_url
 
   def serve(body, etag: self.class.etag_of(body), ignore_if_none_match: false, chunked: false)
     @behavior = {kind: :serve, body:, etag:, ignore_if_none_match:, chunked:}
@@ -56,15 +58,20 @@ class FixtureServer
       name, value = line.split(":", 2)
       headers[name.downcase] = value.strip
     end
-    @lock.synchronize { @requests << Request.new(path, headers) }
+    request = Request.new(path, headers, false)
+    @lock.synchronize { @requests << request }
     behavior = @behavior
-    sleep behavior[:delay] if behavior[:delay]
+    return @lock.synchronize { request.abandoned = true } if behavior[:delay] && hung_up_within?(socket, behavior[:delay])
     return stream(socket, behavior) if behavior[:kind] == :stream
 
     socket.write(response(path, headers, behavior))
   rescue IOError, SystemCallError
   ensure
     socket.close
+  end
+
+  def hung_up_within?(socket, seconds)
+    socket.wait_readable(seconds) && socket.read_nonblock(1, exception: false).nil?
   end
 
   def response(path, headers, behavior)
