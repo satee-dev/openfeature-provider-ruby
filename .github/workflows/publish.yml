@@ -38,6 +38,7 @@ jobs:
       - run: bundle install
       - run: bundle exec rake standard
       - run: bundle exec rake test
+      - run: bundle exec rake examples
 
   publish:
     name: Publish to RubyGems
