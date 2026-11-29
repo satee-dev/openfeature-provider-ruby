@@ -88,7 +88,8 @@ followed: it counts as a failed poll.
 It logs each error at `error`, each stale report and each ignored file at `warn`, a recovery at `info`, and every
 other failed poll at `debug`, except repeated `404` and `403` responses, which are not logged again. The default
 logger prints only warnings and errors. Log lines name a key by its last four characters and never include the key or
-the file URL.
+the file URL. If the logger you pass raises, the provider says so once on `$stderr`, naming the error class, and
+sends its lines there from then on, warnings and errors only.
 
 [`examples/events.rb`](examples/events.rb) shows a handler for each of these events.
 

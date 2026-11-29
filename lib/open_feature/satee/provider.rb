@@ -322,6 +322,14 @@ module OpenFeature
       # A logger that raises must not cost the event that follows its line.
       def log(level, line)
         @logger.public_send(level, line)
+      rescue => error
+        fall_back_to_stderr(error, level, line) unless @logger.is_a?(StderrLogger)
+      end
+
+      def fall_back_to_stderr(error, level, line)
+        @logger = StderrLogger.new
+        @logger.error("Satee: the logger raised #{error.class}; provider lines go to stderr from now on")
+        @logger.public_send(level, line)
       rescue
         nil
       end

@@ -36,10 +36,25 @@ class StatusTest < Minitest::Test
 
   def test_still_reports_error_and_ready_when_the_logger_throws
     @server.respond_with(500)
-    start(provider(logger: ThrowingLogger.new))
-    assert_equal ["ERROR: #{NOT_LOADED}"], @events
-    @server.serve(FixtureServer::EXAMPLE)
-    recovered
+    capture_io do
+      start(provider(logger: ThrowingLogger.new))
+      assert_equal ["ERROR: #{NOT_LOADED}"], @events
+      @server.serve(FixtureServer::EXAMPLE)
+      recovered
+    end
+  end
+
+  def test_says_once_on_stderr_that_the_logger_threw_and_moves_its_lines_there
+    @server.respond_with(500)
+    _, stderr = capture_io do
+      start(provider(logger: ThrowingLogger.new))
+      more_polls(2)
+    end
+    notice = "Satee: the logger raised RuntimeError; provider lines go to stderr from now on\n"
+    assert_equal notice, stderr.lines.first
+    assert_equal 1, stderr.lines.count(notice)
+    assert_includes stderr.lines, "Satee: Could not load flags yet (key ending #{SECRET[-4..]}, HTTP 500)\n"
+    refute_includes stderr, SECRET
   end
 
   [[404, NOT_FOUND], [403, REFUSED]].each do |code, message|

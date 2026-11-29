@@ -122,10 +122,12 @@ class PollingTest < Minitest::Test
   end
 
   def test_keeps_polling_when_the_logger_throws
-    start(provider(logger: ThrowingLogger.new))
-    @server.respond_with(500)
-    more_polls(3)
-    assert_equal true, value
+    capture_io do
+      start(provider(logger: ThrowingLogger.new))
+      @server.respond_with(500)
+      more_polls(3)
+      assert_equal true, value
+    end
   end
 
   def test_serves_the_held_flags_after_a_restart_while_satee_is_down
