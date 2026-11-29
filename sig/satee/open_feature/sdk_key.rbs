@@ -1,0 +1,20 @@
+module Satee
+  module OpenFeature
+    class ConfigurationError < ArgumentError
+    end
+
+    class SdkKey
+      PREFIX: String
+      BROWSER_PREFIX: String
+      SECRET_FORMAT: Regexp
+
+      def self.parse: (String? value) -> SdkKey
+
+      attr_reader flag_file_path: String
+      attr_reader hint: String
+
+      def initialize: (String secret) -> void
+      def inspect: () -> String
+    end
+  end
+end

@@ -1,0 +1,17 @@
+module Satee
+  module OpenFeature
+    class StaticEvaluator
+      class ResolutionDetails = ::OpenFeature::SDK::Provider::ResolutionDetails
+      module Reason = ::OpenFeature::SDK::Provider::Reason
+      module ErrorCode = ::OpenFeature::SDK::Provider::ErrorCode
+
+      def evaluate: (FlagSet flag_set, flag_key: String, type: Symbol, default_value: untyped,
+                     ?evaluation_context: ::OpenFeature::SDK::EvaluationContext?) -> ResolutionDetails
+
+      private
+
+      def error: (untyped default_value, String error_code, String error_message, Hash[String, untyped] flag_metadata)
+               -> ResolutionDetails
+    end
+  end
+end

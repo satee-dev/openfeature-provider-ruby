@@ -1,0 +1,37 @@
+module Satee
+  module OpenFeature
+    class Fetcher
+      MAX_BODY_BYTES: Integer
+      USER_AGENT: String
+      TIMEOUT_THREAD: String
+
+      class RequestTimeout < Timeout::Error
+      end
+
+      class NotModified < Data
+        def self.new: () -> instance
+      end
+
+      class Response < Data
+        attr_reader status: Integer
+        attr_reader etag: String?
+        attr_reader body: String?
+
+        def self.new: (status: Integer, etag: String?, body: String?) -> instance
+      end
+
+      self.@marked_watcher: Thread?
+      @url: String
+
+      def initialize: (base_url: String, path: String) -> void
+      def inspect: () -> String
+      def get: (etag: String?, timeout: Numeric) -> (NotModified | Response)
+      def self.mark_timeout_thread_fork_safe: () -> void
+
+      private
+
+      def request: (URI::Generic uri, String? held_etag, Numeric timeout) -> (NotModified | Response)
+      def read_body: (Net::HTTPResponse response) -> String
+    end
+  end
+end

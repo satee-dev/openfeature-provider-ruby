@@ -1,0 +1,7 @@
+dependencies:
+  - name: net-http
+  - name: timeout
+  - name: uri
+  # Used by the signatures openfeature-sdk ships, which come without a manifest.
+  - name: forwardable
+  - name: singleton

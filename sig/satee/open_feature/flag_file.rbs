@@ -1,0 +1,29 @@
+module Satee
+  module OpenFeature
+    class FlagFileError < Error
+    end
+
+    class FlagSet < Data
+      type flag = Hash[String, untyped]
+
+      attr_reader revision: Integer
+      attr_reader metadata: Hash[String, untyped]
+      attr_reader flags: Hash[String, flag]
+
+      def self.new: (revision: Integer, metadata: Hash[String, untyped], flags: Hash[String, flag]) -> instance
+      def metadata_of: (String key) -> Hash[String, untyped]
+      def changed_keys: (FlagSet other) -> Array[String]
+    end
+
+    module FlagFile
+      FLAG_FIELDS: Array[String]
+      STATES: Array[String]
+
+      def self.parse: (String body, ?held_revision: Integer?) -> FlagSet
+      private def self.parse_json: (String body) -> untyped
+      private def self.targeting?: (untyped flag) -> bool
+      private def self.flag?: (untyped flag) -> bool
+      private def self.integer_revision: (untyped metadata) -> Integer?
+    end
+  end
+end

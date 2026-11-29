@@ -1,0 +1,140 @@
+module Satee
+  module OpenFeature
+    # Any logger with these four methods, such as Ruby's Logger or Rails.logger.
+    interface _Logger
+      def debug: (String message) -> untyped
+      def info: (String message) -> untyped
+      def warn: (String message) -> untyped
+      def error: (String message) -> untyped
+    end
+
+    class Provider
+      include ::OpenFeature::SDK::Provider::EventEmitter
+
+      type evaluation_context = ::OpenFeature::SDK::EvaluationContext
+      type resolution = ::OpenFeature::SDK::Provider::ResolutionDetails
+
+      DEFAULT_BASE_URL: String
+      DEFAULT_POLL_INTERVAL: Integer
+
+      def self.resume_after_fork: () -> void
+
+      attr_reader metadata: ::OpenFeature::SDK::Provider::ProviderMetadata
+
+      def initialize: (sdk_key: String?, ?poll_interval: Numeric, ?base_url: String, ?logger: _Logger?) -> void
+      def inspect: () -> String
+      def emits_lifecycle_events?: () -> true
+      def init: (?evaluation_context? evaluation_context) -> void
+      def shutdown: () -> void
+      def resume_polling: () -> void
+
+      def fetch_boolean_value: (flag_key: String, default_value: bool, ?evaluation_context: evaluation_context?)
+                             -> resolution
+      def fetch_string_value: (flag_key: String, default_value: String, ?evaluation_context: evaluation_context?)
+                            -> resolution
+      def fetch_number_value: (flag_key: String, default_value: Numeric, ?evaluation_context: evaluation_context?)
+                            -> resolution
+      def fetch_integer_value: (flag_key: String, default_value: Integer, ?evaluation_context: evaluation_context?)
+                             -> resolution
+      def fetch_float_value: (flag_key: String, default_value: Float, ?evaluation_context: evaluation_context?)
+                           -> resolution
+      def fetch_object_value: (flag_key: String, default_value: Array[untyped] | Hash[untyped, untyped],
+                               ?evaluation_context: evaluation_context?) -> resolution
+
+      REQUEST_TIMEOUT: Integer
+      SHUTDOWN_GRACE: Float
+      TIMING: Hash[Symbol, Numeric]
+      REFUSED_MESSAGE: String
+      LIVE: untyped
+      LIVE_LOCK: Thread::Mutex
+
+      class Loaded < Data
+        attr_reader changed: Array[String]
+
+        def self.new: (changed: Array[String]) -> instance
+      end
+
+      class Unchanged < Data
+        def self.new: () -> instance
+      end
+
+      class Refused < Data
+        attr_reader status: Integer
+
+        def self.new: (status: Integer) -> instance
+      end
+
+      class Failed < Data
+        attr_reader reason: String
+        attr_reader ignored_file: bool
+
+        def self.new: (reason: String, ignored_file: bool) -> instance
+      end
+
+      type result = Loaded | Unchanged | Refused | Failed
+
+      class Episode < Data
+        attr_reader kind: :error | :stale
+        attr_reader message: String
+
+        def self.new: (kind: :error | :stale, message: String) -> instance
+      end
+
+      class Run
+        @settled: bool
+
+        attr_reader wakeup: Thread::Queue[nil]
+
+        def initialize: () -> void
+        def stop: () -> void
+        def stopped?: () -> bool
+        def settled!: () -> void
+        def settled?: () -> bool
+      end
+
+      class StderrLogger
+        def debug: (*untyped) -> nil
+        def info: (*untyped) -> nil
+        def warn: (String message) -> Integer
+        def error: (String message) -> Integer
+      end
+
+      @hint: String
+      @fetcher: Fetcher
+      @logger: Object & _Logger
+      @timing: Hash[Symbol, Numeric]
+      @poll_interval: Integer | Float
+      @evaluator: StaticEvaluator
+      @held: FlagSet?
+      @etag: String?
+      @rejected: String?
+      @last_success_at: Float?
+      @episode: Episode?
+      @refused: bool
+      @run: Run?
+      @thread: Thread?
+      @lifecycle: Thread::Mutex
+
+      private
+
+      def timing: () -> Hash[Symbol, Numeric]
+      def resolve: (String flag_key, Symbol type, untyped default_value, evaluation_context? evaluation_context)
+                 -> resolution
+      def start: () -> Run?
+      def poll_in_background: (Run run, starting: bool) -> void
+      def spawn_poller: () { () -> void } -> void
+      def stop: () -> void
+      def poll_until_stopped: (Run run) -> void
+      def startup_attempts: (Run run) -> result
+      def settle: (Run run, result result, at_startup: bool) -> void
+      def report: (result result, bool at_startup) -> void
+      def begin_episode: (:error | :stale kind, String message, ?String? reason) -> void
+      def log_failed_poll: (Failed result) -> void
+      def poll: (Run run, ?timeout: Numeric) -> result
+      def describe: (Exception error) -> String
+      def log: (Symbol level, String line) -> void
+      def fall_back_to_stderr: (Exception error, Symbol level, String line) -> void
+      def now: () -> Float
+    end
+  end
+end

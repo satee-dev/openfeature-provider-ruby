@@ -1,0 +1,5 @@
+module Satee
+  module OpenFeature
+    VERSION: String
+  end
+end

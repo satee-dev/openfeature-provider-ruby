@@ -21,7 +21,7 @@ Gem::Specification.new do |spec|
     "rubygems_mfa_required" => "true"
   }
 
-  spec.files = Dir["lib/**/*.rb", "LICENSE", "README.md"]
+  spec.files = Dir["lib/**/*.rb", "sig/**/*.{rbs,yaml}", "LICENSE", "README.md"]
 
   # json 2.10.0 and 2.10.1 can crash on malformed input (CVE-2025-27788), and the flag file comes off the network.
   spec.add_dependency "json", ">= 2.10.2"

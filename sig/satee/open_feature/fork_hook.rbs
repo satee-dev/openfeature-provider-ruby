@@ -1,0 +1,13 @@
+module Satee
+  module OpenFeature
+    module ForkHook : _Forking
+      interface _Forking
+        def _fork: () -> Integer
+        def daemon: (?boolish nochdir, ?boolish noclose) -> Integer
+      end
+
+      def _fork: () -> Integer
+      def daemon: (?boolish nochdir, ?boolish noclose) -> Integer
+    end
+  end
+end
