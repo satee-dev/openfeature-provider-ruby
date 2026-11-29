@@ -15,7 +15,6 @@ Gem::Specification.new do |spec|
   spec.required_ruby_version = ">= 3.4"
 
   spec.metadata = {
-    "homepage_uri" => spec.homepage,
     "source_code_uri" => spec.homepage,
     "changelog_uri" => "#{spec.homepage}/releases",
     "bug_tracker_uri" => "#{spec.homepage}/issues",
@@ -24,7 +23,7 @@ Gem::Specification.new do |spec|
 
   spec.files = Dir["lib/**/*.rb", "LICENSE", "README.md"]
 
-  # Earlier versions have a parser crash on malformed input (CVE-2025-27788), and the flag file comes off the network.
+  # json 2.10.0 and 2.10.1 can crash on malformed input (CVE-2025-27788), and the flag file comes off the network.
   spec.add_dependency "json", ">= 2.10.2"
   spec.add_dependency "openfeature-sdk", "~> 0.8.1"
 end
