@@ -3,7 +3,7 @@ PATH
   specs:
     satee-openfeature-provider (0.1.0)
       json (>= 2.10.2)
-      openfeature-sdk (>= 0.8.1, < 0.9)
+      openfeature-sdk (~> 0.8.1)
 
 GEM
   remote: https://rubygems.org/
