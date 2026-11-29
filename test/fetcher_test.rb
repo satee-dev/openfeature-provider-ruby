@@ -81,6 +81,15 @@ class FetcherTest < Minitest::Test
     assert_operator now - started, :<, 0.6
   end
 
+  def test_reports_a_deadline_net_http_enforces_as_the_same_timeout
+    [Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout].each do |deadline|
+      fetcher = Fetcher.new(base_url: @server.base_url, path: FixtureServer::PATH)
+      fetcher.define_singleton_method(:request) { |*| raise deadline }
+      error = assert_raises(Fetcher::RequestTimeout) { fetcher.get(etag: nil, timeout: 2) }
+      assert_equal "request timed out", error.message
+    end
+  end
+
   def test_leaves_the_body_of_an_error_or_an_unchanged_file_unread
     [[{status: 500}, Fetcher::Response.new(status: 500, etag: nil, body: nil)],
       [{status: 200, etag: '"held"'}, Fetcher::NotModified.new]].each do |response, expected|

@@ -32,6 +32,8 @@ module OpenFeature
           self.class.mark_timeout_thread_fork_safe
           request(URI(@url), etag, timeout)
         end
+      rescue Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout
+        raise RequestTimeout, "request timed out"
       end
 
       # Forking servers that preload the app, such as Puma, warn about each thread alive at boot that is not marked
