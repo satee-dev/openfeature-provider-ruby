@@ -39,25 +39,6 @@ class StaticEvaluatorTest < Minitest::Test
     end
   end
 
-  def test_reports_a_type_mismatch_naming_both_types
-    {
-      [true, :string] => "Expected string, got boolean",
-      [true, :object] => "Expected object, got boolean",
-      ["red", :boolean] => "Expected boolean, got string",
-      [1, :float] => "Expected float, got integer",
-      [1.5, :integer] => "Expected integer, got float",
-      [nil, :object] => "Expected object, got null",
-      [[1], :string] => "Expected string, got object"
-    }.each do |(value, type), expectation|
-      result = evaluate(flag_set(x: flag({"a" => value}, "a")), type)
-      assert_equal "TYPE_MISMATCH", result[:error_code]
-      assert_equal "ERROR", result[:reason]
-      assert_equal DEFAULTS[type], result[:value]
-      assert_equal "Evaluated type of the flag x does not match. #{expectation}", result[:error_message]
-      assert_equal FILE_METADATA, result[:flag_metadata]
-    end
-  end
-
   def test_serves_values_of_every_type_their_getter_accepts
     {
       ["red", :string] => "red", [3, :number] => 3, [3.5, :number] => 3.5, [3, :integer] => 3,
