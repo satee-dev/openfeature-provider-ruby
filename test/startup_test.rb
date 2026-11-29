@@ -21,13 +21,21 @@ class StartupTest < Minitest::Test
     @server.respond_with(500)
     starting = Thread.new { start(provider(timing: TIMING.merge(startup: 5))) rescue nil } # standard:disable Style/RescueModifier
     wait_until("the first attempt") { @server.requests.any? }
+    seen = @server.requests.size
     shut_down_at = now
     OpenFeature::SDK.shutdown
     starting.join
     assert_operator now - shut_down_at, :<, 1
-    seen = @server.requests.size
     sleep TIMING[:startup_retry] * 3
     assert_equal seen, @server.requests.size
+  end
+
+  def test_keeps_polling_when_the_host_cuts_start_up_short
+    @server.respond_slowly(TIMING[:startup] * 5)
+    provider = self.provider
+    assert_raises(Timeout::Error) { Timeout.timeout(TIMING[:startup] / 4) { start(provider) } }
+    @server.serve(FixtureServer::EXAMPLE)
+    wait_until("the flags") { provider.fetch_boolean_value(flag_key: "new-checkout", default_value: false).value }
   end
 
   def test_loads_the_flags_once_a_server_that_was_down_comes_back

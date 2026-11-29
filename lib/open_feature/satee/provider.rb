@@ -30,19 +30,20 @@ module OpenFeature
 
       # One start of polling. A stopped run never polls or reports again, so a restart cannot leave two loops.
       class Run
-        attr_reader :startup, :settled, :wakeup
+        attr_reader :wakeup
 
         def initialize
-          @startup = Thread::Queue.new
-          @settled = Thread::Queue.new
           @wakeup = Thread::Queue.new
+          @settled = false
         end
 
-        def stop
-          [@startup, @settled, @wakeup].each(&:close)
-        end
+        def stop = @wakeup.close
 
         def stopped? = @wakeup.closed?
+
+        def settled! = @settled = true
+
+        def settled? = @settled
       end
 
       # Prints what an operator must see; debug and info stay quiet unless a logger is given.
@@ -90,23 +91,20 @@ module OpenFeature
 
       def emits_lifecycle_events? = true
 
-      # Waits for the start-up attempts, at most the start-up window plus one request, then reports Ready or Error.
+      # Runs the start-up attempts on the caller's thread, within the start-up window, and reports Ready or Error
+      # before polling moves to a background thread. A shutdown meanwhile lets the request in flight finish unreported.
+      # An init cut short, by the host's own timeout for one, still leaves a poller, which reports the start-up result.
       def init(_evaluation_context = nil)
         run = start
         return unless run
 
-        result = run.startup.pop(timeout: @timing[:startup] + REQUEST_TIMEOUT)
-        unless result
-          run.startup.close
-          result = run.startup.pop(timeout: 0)
-        end
-        return if run.stopped?
-
-        settle(run, result || Failed.new(reason: "start-up timed out", ignored_file: false), at_startup: true)
+        settle(run, startup_attempts(run), at_startup: true)
+        run.settled!
       ensure
         if run
-          run.startup.close
-          run.settled.close
+          @lifecycle.synchronize do
+            poll_in_background(run, starting: !run.settled?) if @run.equal?(run) && !run.stopped?
+          end
         end
       end
 
@@ -151,9 +149,17 @@ module OpenFeature
           @episode = nil
           @refused = false
           LIVE_LOCK.synchronize { LIVE[self] = true }
-          run = @run = Run.new
-          spawn_poller { poll_loop(run) }
-          run
+          @run = Run.new
+        end
+      end
+
+      def poll_in_background(run, starting:)
+        spawn_poller do
+          if starting
+            settle(run, startup_attempts(run), at_startup: true)
+            run.settled!
+          end
+          poll_until_stopped(run)
         end
       end
 
@@ -169,14 +175,11 @@ module OpenFeature
         forked_run = @run
         return if @thread&.alive? || forked_run.nil? || forked_run.stopped? || !configuration_attached?
 
-        starting = !forked_run.settled.closed?
+        starting = !forked_run.settled?
         forked_run.stop
         run = @run = Run.new
         log(:info, "Satee: resumed polling for #{@hint} after a fork")
-        spawn_poller do
-          settle(run, startup_attempts(run), at_startup: true) if starting
-          poll_until_stopped(run)
-        end
+        poll_in_background(run, starting:)
       rescue => error
         log(:error, "Satee: could not resume polling for #{@hint} after a fork (#{error.class})")
       end
@@ -187,20 +190,6 @@ module OpenFeature
         return unless thread && !thread.equal?(Thread.current)
 
         thread.join(SHUTDOWN_GRACE) || thread.kill.join(SHUTDOWN_GRACE)
-      end
-
-      # The init thread reports the start-up result, so the SDK records the status before init returns. This thread
-      # waits until that is done, so its own reports always come after.
-      def poll_loop(run)
-        result = startup_attempts(run)
-        begin
-          run.startup << result
-          run.settled.pop
-        rescue ClosedQueueError
-          run.settled.pop
-          settle(run, result, at_startup: false)
-        end
-        poll_until_stopped(run)
       end
 
       def poll_until_stopped(run)
@@ -222,6 +211,7 @@ module OpenFeature
 
           log_failed_poll(result)
           run.wakeup.pop(timeout: [retry_at - now, 0].max)
+          return result if run.stopped?
         end
       end
 
