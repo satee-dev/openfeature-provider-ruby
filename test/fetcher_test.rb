@@ -22,7 +22,6 @@ class FetcherTest < Minitest::Test
     response = fetch
     assert_equal [200, FixtureServer.etag_of(FixtureServer::EXAMPLE), FixtureServer::EXAMPLE.b],
       [response.status, response.etag, response.body]
-    refute response.unchanged?
   end
 
   def test_sends_only_the_provider_name_and_version_about_itself
@@ -33,17 +32,13 @@ class FetcherTest < Minitest::Test
   end
 
   def test_revalidates_with_the_held_etag
-    response = fetch(etag: FixtureServer.etag_of(FixtureServer::EXAMPLE))
-    assert_equal 304, response.status
-    assert response.unchanged?
+    assert_equal Fetcher::NotModified.new, fetch(etag: FixtureServer.etag_of(FixtureServer::EXAMPLE))
     assert_equal FixtureServer.etag_of(FixtureServer::EXAMPLE), @server.requests.last.headers["if-none-match"]
   end
 
   def test_skips_the_body_of_a_200_that_carries_the_held_etag
     @server.serve(FixtureServer::EXAMPLE, etag: '"held"', ignore_if_none_match: true)
-    response = fetch(etag: '"held"')
-    assert_equal [200, nil], [response.status, response.body]
-    assert response.unchanged?
+    assert_equal Fetcher::NotModified.new, fetch(etag: '"held"')
   end
 
   def test_joins_the_base_url_without_doubling_slashes
@@ -55,7 +50,6 @@ class FetcherTest < Minitest::Test
     @server.respond_with(500)
     response = fetch
     assert_equal [500, nil], [response.status, response.body]
-    refute response.unchanged?
     assert_equal 404, fetch(path: "/v1/#{"0" * 32}/flags.json").status
   end
 
@@ -82,15 +76,17 @@ class FetcherTest < Minitest::Test
   def test_gives_up_on_a_body_that_keeps_arriving_past_the_timeout
     @server.stream_endlessly(every: 0.05)
     started = now
-    assert_raises(Fetcher::RequestTimeout) { fetch(timeout: 0.3) }
+    error = assert_raises(Fetcher::RequestTimeout) { fetch(timeout: 0.3) }
+    assert_equal "request timed out", error.message
     assert_operator now - started, :<, 0.6
   end
 
   def test_leaves_the_body_of_an_error_or_an_unchanged_file_unread
-    [{status: 500}, {status: 200, etag: '"held"'}].each do |response|
+    [[{status: 500}, Fetcher::Response.new(status: 500, etag: nil, body: nil)],
+      [{status: 200, etag: '"held"'}, Fetcher::NotModified.new]].each do |response, expected|
       @server.stream_endlessly(**response)
       started = now
-      assert_nil fetch(etag: '"held"', timeout: 5).body
+      assert_equal expected, fetch(etag: '"held"', timeout: 5)
       assert_operator now - started, :<, 1
     end
   end

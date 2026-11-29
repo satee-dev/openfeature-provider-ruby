@@ -290,8 +290,9 @@ module OpenFeature
       def poll(run, timeout: REQUEST_TIMEOUT)
         etag = nil
         response = @fetcher.get(etag: @etag, timeout:)
+        return Unchanged.new if response in Fetcher::NotModified
+
         etag = response.etag
-        return Unchanged.new if response.unchanged?
         return Refused.new(status: response.status) if [403, 404].include?(response.status)
         return Failed.new(reason: "HTTP #{response.status}", ignored_file: false) unless response.status == 200
 
@@ -313,9 +314,9 @@ module OpenFeature
 
       # Never the message of other errors: some name the host or the URL, and the URL carries the path id.
       def describe(error)
-        return error.message if error.is_a?(FlagFileError)
+        return error.message if error.is_a?(FlagFileError) || error.is_a?(Fetcher::RequestTimeout)
 
-        error.class.name.to_s.delete_prefix("OpenFeature::Satee::Fetcher::")
+        error.class.name.to_s
       end
 
       # A logger that raises must not cost the event that follows its line.

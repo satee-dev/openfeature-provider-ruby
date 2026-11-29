@@ -12,14 +12,16 @@ module OpenFeature
     class Fetcher
       MAX_BODY_BYTES = 4 * 1024 * 1024
       USER_AGENT = "satee-openfeature-ruby/#{VERSION}"
+      # The name the timeout gem gives its watcher thread, which is not part of its API.
       TIMEOUT_THREAD = "Timeout stdlib thread"
 
       class RequestTimeout < Timeout::Error; end
 
-      # body is nil unless the server sent a file the held ETag does not already name.
-      Response = Data.define(:status, :etag, :body) do
-        def unchanged? = status == 304 || (status == 200 && body.nil?)
-      end
+      # The flag file the held ETag already names: a 304, or a 200 that carries that ETag.
+      NotModified = Data.define
+
+      # body is nil for any status but 200.
+      Response = Data.define(:status, :etag, :body)
 
       def initialize(base_url:, path:)
         @url = "#{base_url.sub(%r{/+\z}, "")}#{path}"
@@ -28,10 +30,23 @@ module OpenFeature
       def inspect = "#<#{self.class.name}>"
 
       def get(etag:, timeout:)
-        Timeout.timeout(timeout, RequestTimeout) do
-          mark_timeout_thread_fork_safe
+        Timeout.timeout(timeout, RequestTimeout, "request timed out") do
+          self.class.mark_timeout_thread_fork_safe
           request(URI(@url), etag, timeout)
         end
+      end
+
+      # Forking servers that preload the app, such as Puma, warn about each thread alive at boot that is not marked
+      # fork safe. The request starts Timeout's watcher, and Timeout starts a new one in a child that finds it dead,
+      # so the mark is per process.
+      def self.mark_timeout_thread_fork_safe
+        return if @timeout_thread_marked_in == Process.pid
+
+        watcher = Thread.list.find { it.name == TIMEOUT_THREAD }
+        return unless watcher
+
+        watcher.thread_variable_set(:fork_safe, true)
+        @timeout_thread_marked_in = Process.pid
       end
 
       private
@@ -39,26 +54,18 @@ module OpenFeature
       def request(uri, held_etag, timeout)
         get = Net::HTTP::Get.new(uri, "User-Agent" => USER_AGENT)
         get["If-None-Match"] = held_etag if held_etag
-        http = Net::HTTP.new(uri.host, uri.port)
-        http.use_ssl = uri.scheme == "https"
-        http.open_timeout = http.read_timeout = http.write_timeout = http.ssl_timeout = timeout
-        http.max_retries = 0
-        http.start do
+        Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: timeout,
+          read_timeout: timeout, write_timeout: timeout, ssl_timeout: timeout, max_retries: 0) do |http|
           http.request(get) do |response|
             etag = response["ETag"]
             status = response.code.to_i
-            body = read_body(response) if status == 200 && !(etag && etag == held_etag)
             # Returning from inside the block drops an unread body with the connection; after the block, Net::HTTP
             # would read all of it, with no size cap.
+            return NotModified.new if status == 304 || (status == 200 && etag && etag == held_etag)
+            body = read_body(response) if status == 200
             return Response.new(status:, etag:, body:)
           end
         end
-      end
-
-      # Forking servers that preload the app, such as Puma, warn about each thread alive at boot that is not marked
-      # fork safe. The request starts Timeout's watcher, and Timeout starts a new one in a child that finds it dead.
-      def mark_timeout_thread_fork_safe
-        Thread.list.each { it.thread_variable_set(:fork_safe, true) if it.name == TIMEOUT_THREAD }
       end
 
       def read_body(response)

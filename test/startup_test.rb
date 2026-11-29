@@ -14,7 +14,7 @@ class StartupTest < Minitest::Test
     start
     assert_equal 1, @server.requests.size
     assert_operator now - started, :<, TIMING[:startup] * 3
-    assert(@logger.lines.any? { it.include?("Could not load flags yet") && it.match?(/Timeout\)$/) })
+    assert(@logger.lines.any? { it.include?("Could not load flags yet") && it.end_with?(", request timed out)") })
   end
 
   def test_stops_retrying_at_once_when_shut_down
