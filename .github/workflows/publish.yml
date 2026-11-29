@@ -38,6 +38,8 @@ jobs:
       - run: bundle install
       - run: bundle exec rake standard
       - run: bundle exec rake test
+      - run: bundle exec rake rbs:validate
+      - run: bundle exec rake rbs:test
       - run: bundle exec rake examples
 
   publish:

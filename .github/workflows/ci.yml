@@ -30,5 +30,7 @@ jobs:
           bundler-cache: true
       - run: bundle exec rake standard
       - run: bundle exec rake test
+      - run: bundle exec rake rbs:validate
+      - run: bundle exec rake rbs:test
       - run: bundle exec rake examples
       - run: gem build satee-openfeature-provider.gemspec

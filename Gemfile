@@ -7,3 +7,4 @@ gemspec
 gem "minitest", "~> 6.1"
 gem "rake", "~> 13.3"
 gem "standard", "~> 1.57"
+gem "rbs", "~> 4.2"

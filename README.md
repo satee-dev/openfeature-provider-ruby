@@ -158,6 +158,8 @@ CI runs these on Ruby 3.4 and 4.0:
 ```sh
 bundle exec rake standard
 bundle exec rake test
+bundle exec rake rbs:validate
+bundle exec rake rbs:test
 bundle exec rake examples
 gem build satee-openfeature-provider.gemspec
 ```
