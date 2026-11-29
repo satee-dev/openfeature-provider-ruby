@@ -161,6 +161,9 @@ bundle exec rake examples
 gem build satee-openfeature-provider.gemspec
 ```
 
+Pull requests also get a review price from ProQuo, in a comment and a size label. Its `Review Price Tag` check fails
+once a pull request passes about 400 effective lines; `.proquo.yml` sets which files count for less.
+
 `bundle exec rake examples` runs every file in `examples/` against a local test server. To check a real key against
 Satee, run `SATEE_SDK_KEY=... bundle exec rake check:live`: it prints the revision it read and the value the provider
 serves, and names the key only by its last four characters. Set `SATEE_BASE_URL` to check against another host.
