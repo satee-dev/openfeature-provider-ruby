@@ -1,8 +1,10 @@
 failOn: red
 
-# Globs skip dot paths unless they name the dot, so the YAML under .github needs its own patterns.
+# Globs skip dot paths unless they name the dot, so files under .github and dotfiles need their own patterns.
 weights:
   - pattern: "**/*.md"
+    weight: 0.5
+  - pattern: ".github/**/*.md"
     weight: 0.5
   - pattern: "sig/**/*.rbs"
     weight: 0.5
@@ -12,5 +14,9 @@ weights:
     weight: 0.3
   - pattern: ".github/**/*.yml"
     weight: 0.3
+  - pattern: ".github/**/*.yaml"
+    weight: 0.3
   - pattern: "**/.*.yml"
+    weight: 0.3
+  - pattern: "**/.*.yaml"
     weight: 0.3
