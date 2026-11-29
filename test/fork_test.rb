@@ -90,6 +90,17 @@ class ForkTest < Minitest::Test
     assert(started.all? { it.thread_variable_get(:fork_safe) })
   end
 
+  def test_marks_the_timeout_watcher_the_child_starts_fork_safe
+    start
+    child = in_child do
+      wait_until("the child's own Timeout watcher, marked fork safe") do
+        Thread.list.any? { it.name == "Timeout stdlib thread" && it.thread_variable_get(:fork_safe) }
+      end
+      :marked
+    end
+    assert_equal :marked, child.value
+  end
+
   def test_starts_nothing_in_the_child_for_a_provider_that_never_started
     provider
     child = in_child { pollers }

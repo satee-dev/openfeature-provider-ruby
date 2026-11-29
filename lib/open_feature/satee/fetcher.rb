@@ -37,16 +37,14 @@ module OpenFeature
       end
 
       # Forking servers that preload the app, such as Puma, warn about each thread alive at boot that is not marked
-      # fork safe. The request starts Timeout's watcher, and Timeout starts a new one in a child that finds it dead,
-      # so the mark is per process.
+      # fork safe. The request starts Timeout's watcher, and Timeout starts a new one whenever it finds it dead, as
+      # in a forked child.
       def self.mark_timeout_thread_fork_safe
-        return if @timeout_thread_marked_in == Process.pid
+        return if @marked_watcher&.alive?
 
         watcher = Thread.list.find { it.name == TIMEOUT_THREAD }
-        return unless watcher
-
-        watcher.thread_variable_set(:fork_safe, true)
-        @timeout_thread_marked_in = Process.pid
+        watcher&.thread_variable_set(:fork_safe, true)
+        @marked_watcher = watcher
       end
 
       private
