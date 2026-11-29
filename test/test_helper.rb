@@ -7,4 +7,4 @@ verbose, $VERBOSE = $VERBOSE, nil
 require "open_feature/sdk"
 $VERBOSE = verbose
 
-require "open_feature/satee"
+require "satee/open_feature"

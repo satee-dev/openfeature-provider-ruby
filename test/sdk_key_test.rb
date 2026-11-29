@@ -3,8 +3,8 @@
 require_relative "test_helper"
 
 class SdkKeyTest < Minitest::Test
-  SdkKey = OpenFeature::Satee::SdkKey
-  ConfigurationError = OpenFeature::Satee::ConfigurationError
+  SdkKey = Satee::OpenFeature::SdkKey
+  ConfigurationError = Satee::OpenFeature::ConfigurationError
 
   [
     nil,

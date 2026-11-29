@@ -14,7 +14,7 @@ class ProviderTest < Minitest::Test
 
   def test_rejects_a_bad_key_at_configuration_naming_satee_sdk_key
     [nil, "", "satee_server_short"].each do |sdk_key|
-      error = assert_raises(OpenFeature::Satee::ConfigurationError) { OpenFeature::Satee::Provider.new(sdk_key:) }
+      error = assert_raises(Satee::OpenFeature::ConfigurationError) { Satee::OpenFeature::Provider.new(sdk_key:) }
       assert_includes error.message, "SATEE_SDK_KEY"
     end
   end
@@ -34,7 +34,7 @@ class ProviderTest < Minitest::Test
     start
     request = @server.requests.first
     assert_equal FixtureServer::PATH, request.path
-    assert_equal "satee-openfeature-ruby/#{OpenFeature::Satee::VERSION}", request.headers["user-agent"]
+    assert_equal "satee-openfeature-ruby/#{Satee::OpenFeature::VERSION}", request.headers["user-agent"]
   end
 
   {

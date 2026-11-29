@@ -4,7 +4,7 @@ require_relative "test_helper"
 require_relative "support/fixture_server"
 
 class FetcherTest < Minitest::Test
-  Fetcher = OpenFeature::Satee::Fetcher
+  Fetcher = Satee::OpenFeature::Fetcher
 
   def setup
     @server = FixtureServer.new
@@ -27,7 +27,7 @@ class FetcherTest < Minitest::Test
   def test_sends_only_the_provider_name_and_version_about_itself
     fetch
     headers = @server.requests.last.headers
-    assert_equal "satee-openfeature-ruby/#{OpenFeature::Satee::VERSION}", headers["user-agent"]
+    assert_equal "satee-openfeature-ruby/#{Satee::OpenFeature::VERSION}", headers["user-agent"]
     assert_equal %w[accept accept-encoding host user-agent], headers.keys.sort
   end
 
@@ -57,7 +57,7 @@ class FetcherTest < Minitest::Test
     big = "{" + " " * (4 * 1024 * 1024) + "}"
     [false, true].each do |chunked|
       @server.serve(big, chunked:)
-      error = assert_raises(OpenFeature::Satee::FlagFileError) { fetch }
+      error = assert_raises(Satee::OpenFeature::FlagFileError) { fetch }
       assert_equal "file is larger than 4 MiB", error.message
     end
   end

@@ -1,7 +1,7 @@
-require "open_feature/satee"
+require "satee/open_feature"
 
 OpenFeature::SDK.configure do |config|
-  config.set_provider_and_wait(OpenFeature::Satee::Provider.new(sdk_key: ENV["SATEE_SDK_KEY"]))
+  config.set_provider_and_wait(Satee::OpenFeature::Provider.new(sdk_key: ENV["SATEE_SDK_KEY"]))
 end
 flags = OpenFeature::SDK.build_client
 

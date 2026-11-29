@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-module OpenFeature
-  module Satee
+module Satee
+  module OpenFeature
     # Serves flags from memory and refreshes them on a background thread, so evaluation never waits on the network.
     class Provider
       include ::OpenFeature::SDK::Provider::EventEmitter

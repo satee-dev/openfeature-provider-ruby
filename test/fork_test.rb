@@ -77,7 +77,7 @@ class ForkTest < Minitest::Test
   def test_keeps_one_poller_when_the_child_resumes_again
     start
     child = in_child do
-      OpenFeature::Satee::Provider.resume_after_fork
+      Satee::OpenFeature::Provider.resume_after_fork
       pollers
     end
     assert_equal 1, child.value

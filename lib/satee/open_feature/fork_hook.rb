@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-module OpenFeature
-  module Satee
+module Satee
+  module OpenFeature
     # fork, Process.fork and IO.popen("-") fork through Process._fork, which returns 0 in the child; Process.daemon
     # forks without it.
     module ForkHook
@@ -20,4 +20,4 @@ module OpenFeature
   end
 end
 
-Process.singleton_class.prepend(OpenFeature::Satee::ForkHook)
+Process.singleton_class.prepend(Satee::OpenFeature::ForkHook)

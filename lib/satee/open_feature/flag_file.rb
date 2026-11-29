@@ -2,8 +2,8 @@
 
 require "json"
 
-module OpenFeature
-  module Satee
+module Satee
+  module OpenFeature
     class FlagFileError < Error; end
 
     # A loaded flag file, deeply frozen so threads can share it without locks.

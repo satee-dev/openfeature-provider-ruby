@@ -50,9 +50,9 @@ class StartupTest < Minitest::Test
   def test_runs_the_documented_snippet_to_completion_within_about_5_seconds_when_satee_is_down
     @server.close
     script = <<~RUBY
-      require "open_feature/satee"
+      require "satee/open_feature"
       OpenFeature::SDK.configure do |config|
-        config.set_provider_and_wait(OpenFeature::Satee::Provider.new(sdk_key: ENV["SATEE_SDK_KEY"], base_url: ENV["URL"]))
+        config.set_provider_and_wait(Satee::OpenFeature::Provider.new(sdk_key: ENV["SATEE_SDK_KEY"], base_url: ENV["URL"]))
       end
       puts OpenFeature::SDK.build_client.fetch_boolean_value(flag_key: "new-checkout", default_value: false)
     RUBY
@@ -65,8 +65,8 @@ class StartupTest < Minitest::Test
 
   def test_lets_a_process_that_only_creates_the_provider_exit_by_itself
     script = <<~RUBY
-      require "open_feature/satee"
-      OpenFeature::SDK.set_provider_and_wait(OpenFeature::Satee::Provider.new(sdk_key: ENV["SATEE_SDK_KEY"], base_url: ENV["URL"]))
+      require "satee/open_feature"
+      OpenFeature::SDK.set_provider_and_wait(Satee::OpenFeature::Provider.new(sdk_key: ENV["SATEE_SDK_KEY"], base_url: ENV["URL"]))
     RUBY
     out, status = run_ruby(script)
     assert status.success?, out

@@ -1,4 +1,4 @@
-require "open_feature/satee"
+require "satee/open_feature"
 
 # docs:start
 events = OpenFeature::SDK::ProviderEvent
@@ -12,7 +12,7 @@ OpenFeature::SDK.add_handler(events::PROVIDER_ERROR, ->(details) { warn "Satee f
 # docs:end
 
 OpenFeature::SDK.configure do |config|
-  config.set_provider_and_wait(OpenFeature::Satee::Provider.new(sdk_key: ENV["SATEE_SDK_KEY"]))
+  config.set_provider_and_wait(Satee::OpenFeature::Provider.new(sdk_key: ENV["SATEE_SDK_KEY"]))
 end
 
 # Polling runs on a background thread that does not hold the process open, so wait here until stopped.

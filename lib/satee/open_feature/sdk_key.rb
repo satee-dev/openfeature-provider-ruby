@@ -2,8 +2,8 @@
 
 require "digest"
 
-module OpenFeature
-  module Satee
+module Satee
+  module OpenFeature
     class ConfigurationError < ArgumentError; end
 
     # @api private

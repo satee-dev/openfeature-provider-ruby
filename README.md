@@ -15,10 +15,10 @@ It depends on `openfeature-sdk`, which Bundler installs with it.
 Set `SATEE_SDK_KEY` to the key from the Setup page in Satee, then:
 
 ```ruby
-require "open_feature/satee"
+require "satee/open_feature"
 
 OpenFeature::SDK.configure do |config|
-  config.set_provider_and_wait(OpenFeature::Satee::Provider.new(sdk_key: ENV["SATEE_SDK_KEY"]))
+  config.set_provider_and_wait(Satee::OpenFeature::Provider.new(sdk_key: ENV["SATEE_SDK_KEY"]))
 end
 
 flags = OpenFeature::SDK.build_client
@@ -43,7 +43,7 @@ of a Rails initializer.
 The SDK key is for server code only. Never ship it in browser code: anyone who has it can read every flag.
 
 A missing key, or one that is not `satee_server_` followed by the 24-character secret, raises
-`OpenFeature::Satee::ConfigurationError` from `Provider.new`, and so does a browser key (`satee_client_`). That is the
+`Satee::OpenFeature::ConfigurationError` from `Provider.new`, and so does a browser key (`satee_client_`). That is the
 only time the provider raises: a wrong key is a deployment mistake, and it is best caught at boot.
 
 ## How it behaves
@@ -105,12 +105,12 @@ Put the provider in an initializer:
 
 ```ruby
 # config/initializers/open_feature.rb
-require "open_feature/satee"
+require "satee/open_feature"
 
 # Builds that boot the app without secrets, such as assets:precompile in a Docker image, skip Satee.
 unless ENV["SECRET_KEY_BASE_DUMMY"]
   OpenFeature::SDK.configure do |config|
-    config.set_provider_and_wait(OpenFeature::Satee::Provider.new(sdk_key: ENV["SATEE_SDK_KEY"]))
+    config.set_provider_and_wait(Satee::OpenFeature::Provider.new(sdk_key: ENV["SATEE_SDK_KEY"]))
   end
   at_exit { OpenFeature::SDK.shutdown }
 end
@@ -171,7 +171,7 @@ serves, and names the key only by its last four characters. Set `SATEE_BASE_URL`
 
 ## Releasing
 
-Pushing a tag `v<version>` on main, matching `OpenFeature::Satee::VERSION` in `lib/open_feature/satee/version.rb`, runs
+Pushing a tag `v<version>` on main, matching `Satee::OpenFeature::VERSION` in `lib/satee/open_feature/version.rb`, runs
 `.github/workflows/publish.yml`. One job reruns the checks and builds the gem without any RubyGems credentials. A
 second job, in the `rubygems` environment, pushes that exact gem through RubyGems trusted publishing, so no API key is
 stored anywhere. The `rubygems` environment accepts only `v*` tags. The trusted publisher entry on rubygems.org names

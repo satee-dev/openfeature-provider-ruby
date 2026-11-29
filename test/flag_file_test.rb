@@ -3,8 +3,8 @@
 require_relative "test_helper"
 
 class FlagFileTest < Minitest::Test
-  FlagFile = OpenFeature::Satee::FlagFile
-  FlagFileError = OpenFeature::Satee::FlagFileError
+  FlagFile = Satee::OpenFeature::FlagFile
+  FlagFileError = Satee::OpenFeature::FlagFileError
   EXAMPLE = File.read(File.join(__dir__, "fixtures/flags.example.json"))
 
   def file(revision: 42, metadata: {"revision" => revision}, **flags)

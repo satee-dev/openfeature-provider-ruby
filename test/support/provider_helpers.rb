@@ -18,7 +18,7 @@ module ProviderHelpers
   end
 
   # Runs the provider on test-sized timings; timing: nil keeps the production ones.
-  class TimedProvider < OpenFeature::Satee::Provider
+  class TimedProvider < Satee::OpenFeature::Provider
     def initialize(timing: TIMING, **options)
       @test_timing = timing
       super(**options)

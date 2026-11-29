@@ -8,7 +8,7 @@ class StaticEvaluatorTest < Minitest::Test
 
   def flag_set(**flags)
     body = JSON.generate("metadata" => FILE_METADATA, "flags" => flags.transform_keys(&:to_s))
-    OpenFeature::Satee::FlagFile.parse(body)
+    Satee::OpenFeature::FlagFile.parse(body)
   end
 
   def flag(variants, default_variant, state: "ENABLED", **extra)
@@ -16,7 +16,7 @@ class StaticEvaluatorTest < Minitest::Test
   end
 
   def evaluate(flags, type, key: "x") =
-    OpenFeature::Satee::StaticEvaluator.new.evaluate(flags, flag_key: key, type:, default_value: DEFAULTS[type]).to_h
+    Satee::OpenFeature::StaticEvaluator.new.evaluate(flags, flag_key: key, type:, default_value: DEFAULTS[type]).to_h
 
   def test_serves_the_default_variant_of_an_enabled_flag
     assert_equal({value: true, reason: "STATIC", variant: "on", error_code: nil, error_message: nil,

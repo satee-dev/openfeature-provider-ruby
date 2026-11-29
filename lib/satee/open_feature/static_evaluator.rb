@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-module OpenFeature
-  module Satee
+module Satee
+  module OpenFeature
     # @api private
     # Resolves a flag from the flag set alone, ignoring the evaluation context. Flag files carry no targeting yet;
     # an evaluator that reads the context can take its place behind the same #evaluate.

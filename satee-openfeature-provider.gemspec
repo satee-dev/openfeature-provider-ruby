@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-require_relative "lib/open_feature/satee/version"
+require_relative "lib/satee/open_feature/version"
 
 Gem::Specification.new do |spec|
   spec.name = "satee-openfeature-provider"
-  spec.version = OpenFeature::Satee::VERSION
+  spec.version = Satee::OpenFeature::VERSION
   spec.authors = ["Satee"]
   spec.email = ["registry@satee.dev"]
   spec.summary = "OpenFeature provider for reading Satee feature flags in Ruby"
