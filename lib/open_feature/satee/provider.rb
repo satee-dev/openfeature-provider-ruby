@@ -161,6 +161,7 @@ module OpenFeature
       def spawn_poller(&)
         @thread = Thread.new(&)
         @thread.name = "satee-poller"
+        @thread.thread_variable_set(:fork_safe, true)
       end
 
       # The child keeps the held flags and ETag, so it serves at once and its first poll can be a 304. A fork during

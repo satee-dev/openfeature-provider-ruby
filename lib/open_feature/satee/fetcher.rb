@@ -11,6 +11,7 @@ module OpenFeature
     class Fetcher
       MAX_BODY_BYTES = 4 * 1024 * 1024
       USER_AGENT = "satee-openfeature-ruby/#{VERSION}"
+      TIMEOUT_THREAD = "Timeout stdlib thread"
 
       class RequestTimeout < Timeout::Error; end
 
@@ -28,7 +29,10 @@ module OpenFeature
       def get(etag:, timeout:)
         raise ArgumentError, "timeout must be a positive number of seconds" unless timeout.is_a?(Numeric) && timeout.positive? && timeout.to_f.finite?
 
-        Timeout.timeout(timeout, RequestTimeout) { request(URI(@url), etag, timeout) }
+        Timeout.timeout(timeout, RequestTimeout) do
+          mark_timeout_thread_fork_safe
+          request(URI(@url), etag, timeout)
+        end
       end
 
       private
@@ -50,6 +54,12 @@ module OpenFeature
             return Response.new(status:, etag:, body:)
           end
         end
+      end
+
+      # Forking servers that preload the app, such as Puma, warn about each thread alive at boot that is not marked
+      # fork safe. The request starts Timeout's watcher, and Timeout starts a new one in a child that finds it dead.
+      def mark_timeout_thread_fork_safe
+        Thread.list.each { it.thread_variable_set(:fork_safe, true) if it.name == TIMEOUT_THREAD }
       end
 
       def read_body(response)

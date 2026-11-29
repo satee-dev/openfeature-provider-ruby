@@ -83,6 +83,13 @@ class ForkTest < Minitest::Test
     assert_equal 1, child.value
   end
 
+  def test_marks_the_threads_it_starts_fork_safe_for_preloading_servers
+    start
+    started = Thread.list.select { ["satee-poller", "Timeout stdlib thread"].include?(it.name) }
+    assert_equal ["Timeout stdlib thread", "satee-poller"], started.map(&:name).sort
+    assert(started.all? { it.thread_variable_get(:fork_safe) })
+  end
+
   def test_starts_nothing_in_the_child_for_a_provider_that_never_started
     provider
     child = in_child { pollers }
