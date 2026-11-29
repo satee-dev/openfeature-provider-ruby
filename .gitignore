@@ -1,0 +1,5 @@
+/pkg/
+/vendor/bundle/
+/.bundle/
+*.gem
+.DS_Store
