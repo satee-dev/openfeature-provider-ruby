@@ -46,9 +46,8 @@ module OpenFeature
         Ractor.make_shareable(FlagSet.new(revision:, metadata: file["metadata"], flags:))
       end
 
-      # Invalid UTF-8 becomes U+FFFD and a byte order mark stays in place, so a file reads as it does in other Satee SDKs.
       def self.parse_json(body)
-        JSON.parse(body.b.force_encoding(Encoding::UTF_8).scrub, allow_duplicate_key: true)
+        JSON.parse(body, allow_duplicate_key: true)
       rescue JSON::ParserError
         raise FlagFileError, "file is not valid JSON"
       end

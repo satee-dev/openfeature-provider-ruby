@@ -12,11 +12,10 @@ module OpenFeature
       SECRET_FORMAT = /\A[1-9A-HJ-NP-Za-km-z]{24}\z/
 
       def self.parse(value)
-        comparable = value.is_a?(String) && value.valid_encoding? && value.encoding.ascii_compatible?
-        if comparable && value.start_with?(BROWSER_PREFIX)
+        if value.is_a?(String) && value.start_with?(BROWSER_PREFIX)
           raise ConfigurationError, "This is a browser key. Use the server key from the Setup page."
         end
-        secret = value.delete_prefix(PREFIX) if comparable && value.start_with?(PREFIX)
+        secret = value.delete_prefix(PREFIX) if value.is_a?(String) && value.start_with?(PREFIX)
         unless secret&.match?(SECRET_FORMAT)
           raise ConfigurationError,
             "Satee SDK key is missing or is not a server key (\"#{PREFIX}\" followed by 24 characters). " \

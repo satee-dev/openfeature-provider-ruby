@@ -96,11 +96,6 @@ class FlagFileTest < Minitest::Test
     refute_includes error.message, "\n"
   end
 
-  def test_reads_invalid_utf8_as_replacement_characters
-    body = file(x: on("variants" => {"on" => "cafX"})).b.sub("cafX", "caf\xC3".b)
-    assert_equal "caf\uFFFD", FlagFile.parse(body).flags["x"]["variants"]["on"]
-  end
-
   def test_merges_flag_metadata_over_file_metadata
     flag_set = FlagFile.parse(file(metadata: {"revision" => 42, "publishedAt" => "t"},
       x: on("metadata" => {"revision" => 7, "owner" => "a"}), y: on))
