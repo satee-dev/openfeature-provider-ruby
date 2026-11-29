@@ -2,8 +2,6 @@
 
 require "net/http"
 require "timeout"
-require_relative "flag_file"
-require_relative "version"
 
 module OpenFeature
   module Satee

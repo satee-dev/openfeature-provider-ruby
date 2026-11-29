@@ -1,19 +1,10 @@
 # frozen_string_literal: true
 
-require "open_feature/sdk"
-require_relative "fetcher"
-require_relative "flag_file"
-require_relative "sdk_key"
-require_relative "static_evaluator"
-
 module OpenFeature
   module Satee
     # Serves flags from memory and refreshes them on a background thread, so evaluation never waits on the network.
     class Provider
       include ::OpenFeature::SDK::Provider::EventEmitter
-
-      Event = ::OpenFeature::SDK::ProviderEvent
-      ResolutionDetails = ::OpenFeature::SDK::Provider::ResolutionDetails
 
       DEFAULT_BASE_URL = "https://flags.satee.dev"
       DEFAULT_POLL_INTERVAL = 5
@@ -58,9 +49,11 @@ module OpenFeature
       end
 
       LIVE = ObjectSpace::WeakMap.new
+      # Guards writers only: the fork child reads LIVE without it, since a lock a parent thread held at the fork stays
+      # held in the child.
       LIVE_LOCK = Mutex.new
 
-      private_constant :Event, :ResolutionDetails, :REQUEST_TIMEOUT, :SHUTDOWN_GRACE, :TIMING, :REFUSED_MESSAGE, :Run,
+      private_constant :REQUEST_TIMEOUT, :SHUTDOWN_GRACE, :TIMING, :REFUSED_MESSAGE, :Run,
         :StderrLogger, :Loaded, :Unchanged, :Refused, :Failed, :Episode, :LIVE, :LIVE_LOCK
 
       # @api private
@@ -85,6 +78,9 @@ module OpenFeature
         @held = nil
         @etag = nil
         @rejected = nil
+        @last_success_at = nil
+        @episode = nil
+        @refused = false
         @run = nil
         @thread = nil
         @lifecycle = Mutex.new
@@ -154,9 +150,12 @@ module OpenFeature
       def resolve(flag_key, type, default_value, evaluation_context)
         held = @held
         unless held
-          return ResolutionDetails.new(value: default_value, reason: ::OpenFeature::SDK::Provider::Reason::ERROR,
+          return ::OpenFeature::SDK::Provider::ResolutionDetails.new(
+            value: default_value,
+            reason: ::OpenFeature::SDK::Provider::Reason::ERROR,
             error_code: ::OpenFeature::SDK::Provider::ErrorCode::PROVIDER_NOT_READY,
-            error_message: "Satee flags are not loaded yet")
+            error_message: "Satee flags are not loaded yet"
+          )
         end
         @evaluator.evaluate(held, flag_key:, type:, default_value:, evaluation_context:)
       end
@@ -213,7 +212,8 @@ module OpenFeature
           attempt_at = now
           result = poll(run, timeout: (deadline - attempt_at).clamp(0.001, REQUEST_TIMEOUT))
           retry_at = [now, attempt_at + @timing[:startup_retry]].max
-          return result if !result.is_a?(Failed) || retry_at >= deadline || run.stopped?
+          return result unless result in Failed
+          return result if retry_at >= deadline || run.stopped?
 
           log_failed_poll(result)
           run.wakeup.pop(timeout: [retry_at - now, 0].max)
@@ -231,34 +231,34 @@ module OpenFeature
 
       def report(result, at_startup)
         case result
-        when Loaded, Unchanged
+        in Loaded | Unchanged
           @last_success_at = now
           @refused = false
           if @episode || at_startup
             log(:info, "Satee: flags for #{@hint} are loading again") if @episode
             @episode = nil
-            emit_event(Event::PROVIDER_READY)
+            emit_event(::OpenFeature::SDK::ProviderEvent::PROVIDER_READY)
           end
-          if result.is_a?(Loaded) && !at_startup && result.changed.any?
-            emit_event(Event::PROVIDER_CONFIGURATION_CHANGED, flags_changed: result.changed)
+          if !at_startup && (result in Loaded(changed: [_, *] => changed))
+            emit_event(::OpenFeature::SDK::ProviderEvent::PROVIDER_CONFIGURATION_CHANGED, flags_changed: changed)
           end
-        when Refused
+        in Refused(status:)
           @refused = true
-          message = if result.status == 403 then REFUSED_MESSAGE
+          message = if status == 403 then REFUSED_MESSAGE
           elsif @held then "SDK key no longer valid"
           else "SDK key not found. Check SATEE_SDK_KEY."
           end
           begin_episode(:error, message)
-        when Failed
+        in Failed(reason:)
           log_failed_poll(result)
-          if !@held
-            begin_episode(:error, "Could not load flags yet", result.reason) if at_startup
+          unless @held
+            begin_episode(:error, "Could not load flags yet", reason) if at_startup
             return
           end
 
-          emit_event(Event::PROVIDER_READY) if at_startup
+          emit_event(::OpenFeature::SDK::ProviderEvent::PROVIDER_READY) if at_startup
           if now - @last_success_at >= @timing[:stale_after]
-            begin_episode(:stale, "Could not refresh flags; serving the last good values", result.reason)
+            begin_episode(:stale, "Could not refresh flags; serving the last good values", reason)
           end
         end
       end
@@ -272,10 +272,10 @@ module OpenFeature
         line = "Satee: #{message} (#{@hint}#{", #{reason}" if reason})"
         if kind == :error
           log(:error, line)
-          emit_event(Event::PROVIDER_ERROR, message:)
+          emit_event(::OpenFeature::SDK::ProviderEvent::PROVIDER_ERROR, message:)
         else
           log(:warn, line)
-          emit_event(Event::PROVIDER_STALE, message:)
+          emit_event(::OpenFeature::SDK::ProviderEvent::PROVIDER_STALE, message:)
         end
       end
 
@@ -288,23 +288,24 @@ module OpenFeature
       end
 
       def poll(run, timeout: REQUEST_TIMEOUT)
-        etag = nil
         response = @fetcher.get(etag: @etag, timeout:)
         return Unchanged.new if response in Fetcher::NotModified
 
         etag = response.etag
-        return Refused.new(status: response.status) if [403, 404].include?(response.status)
-        return Failed.new(reason: "HTTP #{response.status}", ignored_file: false) unless response.status == 200
+        case response.status
+        when 200
+          next_set = FlagFile.parse(response.body, held_revision: @held&.revision)
+          return Failed.new(reason: "closed", ignored_file: false) if run.stopped?
 
-        next_set = FlagFile.parse(response.body, held_revision: @held&.revision)
-        return Failed.new(reason: "closed", ignored_file: false) if run.stopped?
-
-        changed = @held ? @held.changed_keys(next_set) : next_set.flags.keys
-        @last_success_at = now
-        @held = next_set
-        @etag = etag
-        @rejected = nil
-        Loaded.new(changed:)
+          changed = @held ? @held.changed_keys(next_set) : next_set.flags.keys
+          @last_success_at = now
+          @held = next_set
+          @etag = etag
+          @rejected = nil
+          Loaded.new(changed:)
+        when 403, 404 then Refused.new(status: response.status)
+        else Failed.new(reason: "HTTP #{response.status}", ignored_file: false)
+        end
       rescue => e
         reason = describe(e)
         ignored_file = e.is_a?(FlagFileError) && @rejected != (etag || reason)
@@ -338,5 +339,3 @@ module OpenFeature
     end
   end
 end
-
-require_relative "fork_hook"

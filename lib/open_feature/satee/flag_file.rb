@@ -4,7 +4,7 @@ require "json"
 
 module OpenFeature
   module Satee
-    class FlagFileError < StandardError; end
+    class FlagFileError < Error; end
 
     # A loaded flag file, deeply frozen so threads can share it without locks.
     FlagSet = Data.define(:revision, :metadata, :flags) do
@@ -26,46 +26,48 @@ module OpenFeature
       FLAG_FIELDS = %w[state variants defaultVariant metadata].freeze
       STATES = %w[ENABLED DISABLED].freeze
 
-      def self.parse(body, held_revision: nil)
-        file = parse_json(body)
-        unless file.is_a?(Hash) && file["flags"].is_a?(Hash) && !file.key?("$evaluators")
-          raise FlagFileError, "file is not a Satee flag file"
+      class << self
+        def parse(body, held_revision: nil)
+          file = parse_json(body)
+          unless file.is_a?(Hash) && file["flags"].is_a?(Hash) && !file.key?("$evaluators")
+            raise FlagFileError, "file is not a Satee flag file"
+          end
+          raise FlagFileError, "file carries targeting rules" if file["flags"].each_value.any? { targeting?(it) }
+
+          flags = file["flags"].transform_values { it.is_a?(Hash) ? it.slice(*FLAG_FIELDS) : it }
+          invalid = flags.find { |_key, flag| !flag?(flag) }&.first
+          raise FlagFileError, "flag #{invalid[0, 100].inspect} needs variants and a defaultVariant among them" if invalid
+
+          revision = integer_revision(file["metadata"])
+          raise FlagFileError, "file has no integer metadata.revision" unless revision
+          if held_revision && revision < held_revision
+            raise FlagFileError, "revision #{revision} is older than the held revision #{held_revision}"
+          end
+          raise FlagFileError, "file is not a valid flagd configuration" unless flags.each_value.all? { STATES.include?(it["state"]) }
+
+          Ractor.make_shareable(FlagSet.new(revision:, metadata: file["metadata"], flags:))
         end
-        raise FlagFileError, "file carries targeting rules" if file["flags"].each_value.any? { targeting?(it) }
 
-        flags = file["flags"].transform_values { it.is_a?(Hash) ? it.slice(*FLAG_FIELDS) : it }
-        invalid = flags.find { |_key, flag| !flag?(flag) }&.first
-        raise FlagFileError, "flag #{invalid[0, 100].inspect} needs variants and a defaultVariant among them" if invalid
+        private
 
-        revision = integer_revision(file["metadata"])
-        raise FlagFileError, "file has no integer metadata.revision" unless revision
-        if held_revision && revision < held_revision
-          raise FlagFileError, "revision #{revision} is older than the held revision #{held_revision}"
+        def parse_json(body)
+          JSON.parse(body, allow_duplicate_key: true)
+        rescue JSON::ParserError
+          raise FlagFileError, "file is not valid JSON"
         end
-        raise FlagFileError, "file is not a valid flagd configuration" unless flags.each_value.all? { STATES.include?(it["state"]) }
 
-        Ractor.make_shareable(FlagSet.new(revision:, metadata: file["metadata"], flags:))
+        def targeting?(flag) = flag.is_a?(Hash) && flag.key?("targeting") && flag["targeting"] != {}
+
+        def flag?(flag)
+          flag.is_a?(Hash) && flag["variants"].is_a?(Hash) && flag["defaultVariant"].is_a?(String) &&
+            flag["variants"].key?(flag["defaultVariant"])
+        end
+
+        def integer_revision(metadata)
+          revision = metadata["revision"] if metadata.is_a?(Hash)
+          revision if revision.is_a?(Integer)
+        end
       end
-
-      def self.parse_json(body)
-        JSON.parse(body, allow_duplicate_key: true)
-      rescue JSON::ParserError
-        raise FlagFileError, "file is not valid JSON"
-      end
-
-      def self.targeting?(flag) = flag.is_a?(Hash) && flag.key?("targeting") && flag["targeting"] != {}
-
-      def self.flag?(flag)
-        flag.is_a?(Hash) && flag["variants"].is_a?(Hash) && flag["defaultVariant"].is_a?(String) &&
-          flag["variants"].key?(flag["defaultVariant"])
-      end
-
-      def self.integer_revision(metadata)
-        revision = metadata["revision"] if metadata.is_a?(Hash)
-        revision if revision.is_a?(Integer)
-      end
-
-      private_class_method :parse_json, :targeting?, :flag?, :integer_revision
     end
   end
 end
