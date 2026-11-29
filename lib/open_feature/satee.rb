@@ -2,3 +2,4 @@
 
 require_relative "satee/version"
 require_relative "satee/sdk_key"
+require_relative "satee/flag_file"

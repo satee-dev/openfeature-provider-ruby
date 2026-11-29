@@ -22,5 +22,6 @@ Gem::Specification.new do |spec|
   spec.files = Dir["lib/**/*.rb", "LICENSE", "README.md"]
   spec.require_paths = ["lib"]
 
+  spec.add_dependency "json", ">= 2.10.2"
   spec.add_dependency "openfeature-sdk", ">= 0.8.1", "< 0.9"
 end
