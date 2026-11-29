@@ -36,7 +36,7 @@ of a Rails initializer.
 | Option           | Default                          | Meaning                                                                                                  |
 | ---------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `sdk_key:`       | required                         | the server key from the Setup page, with its `satee_server_` prefix                                      |
-| `poll_interval:` | `5`                              | seconds between polls; values below `1` are raised to `1`, and `NaN`, infinity or a non-number means `5` |
+| `poll_interval:` | `5`                              | seconds between polls; values below `1` are raised to `1`                                                |
 | `base_url:`      | `https://flags.satee.dev`        | another host, such as a local server in tests                                                            |
 | `logger:`        | warnings and errors to `$stderr` | an object with `debug`, `info`, `warn` and `error`, such as `Rails.logger`                               |
 

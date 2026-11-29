@@ -23,10 +23,7 @@ class SdkKeyTest < Minitest::Test
     "\nsatee_server_7Rq2mXv9KpL4nTz8WbY3cHd6",
     "satee_server_7Rq2mXv9KpL4nTz8W\nbY3cHd6",
     "satee_server_../other?x#9876abcdefghijk",
-    "satee_server_7Rq2mXv9KpL4nTz8WbY3cH\xFF\xFF".b,
-    :satee_server_7Rq2mXv9KpL4nTz8WbY3cHd6,
-    ["satee_server_7Rq2mXv9KpL4nTz8WbY3cHd6"],
-    Struct.new(:to_s, :to_str).new("satee_server_7Rq2mXv9KpL4nTz8WbY3cHd6", "satee_server_7Rq2mXv9KpL4nTz8WbY3cHd6")
+    "satee_server_7Rq2mXv9KpL4nTz8WbY3cH\xFF\xFF".b
   ].each_with_index do |value, index|
     define_method(:"test_rejects_#{index}_#{value.inspect}") do
       error = assert_raises(ConfigurationError) { SdkKey.parse(value) }

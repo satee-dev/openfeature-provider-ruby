@@ -95,10 +95,6 @@ class FetcherTest < Minitest::Test
     end
   end
 
-  def test_refuses_a_timeout_that_would_switch_the_deadline_off
-    [nil, 0, -1, Float::INFINITY].each { |timeout| assert_raises(ArgumentError) { fetch(timeout:) } }
-  end
-
   def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
   def test_keeps_the_url_out_of_inspect

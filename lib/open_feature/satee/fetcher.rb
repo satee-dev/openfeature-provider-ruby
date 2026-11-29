@@ -21,14 +21,12 @@ module OpenFeature
       end
 
       def initialize(base_url:, path:)
-        @url = "#{base_url.to_s.sub(%r{/+\z}, "")}#{path}"
+        @url = "#{base_url.sub(%r{/+\z}, "")}#{path}"
       end
 
       def inspect = "#<#{self.class.name}>"
 
       def get(etag:, timeout:)
-        raise ArgumentError, "timeout must be a positive number of seconds" unless timeout.is_a?(Numeric) && timeout.positive? && timeout.to_f.finite?
-
         Timeout.timeout(timeout, RequestTimeout) do
           mark_timeout_thread_fork_safe
           request(URI(@url), etag, timeout)

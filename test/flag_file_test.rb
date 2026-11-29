@@ -59,13 +59,8 @@ class FlagFileTest < Minitest::Test
     assert_rejected file(metadata: {}, x: on), reason
     assert_rejected file(revision: "42", x: on), reason
     assert_rejected file(revision: 42.5, x: on), reason
+    assert_rejected file(revision: 43.0, x: on), reason
     assert_rejected '{"flags":{}}', reason
-  end
-
-  def test_reads_whole_number_revisions_written_as_floats
-    assert_equal 43, FlagFile.parse('{"metadata":{"revision":43.0},"flags":{}}').revision
-    assert_equal 100, FlagFile.parse('{"metadata":{"revision":1e2},"flags":{}}').revision
-    assert_equal(-1, FlagFile.parse('{"metadata":{"revision":-1},"flags":{}}').revision)
   end
 
   def test_rejects_an_older_revision_and_takes_the_same_one

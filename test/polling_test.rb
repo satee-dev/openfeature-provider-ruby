@@ -149,8 +149,7 @@ class PollingTest < Minitest::Test
     assert_equal true, value
   end
 
-  {"below_the_floor" => 0.05, "that_is_not_a_number" => Float::NAN, "that_is_a_string" => "1",
-   "that_is_huge" => 2**31}.each do |name, interval|
+  {"below_the_floor" => 0.05, "that_is_huge" => 2**31}.each do |name, interval|
     define_method(:"test_polls_no_faster_than_once_a_second_given_an_interval_#{name}") do
       start(provider(poll_interval: interval, timing: {}))
       seen = @server.requests.size

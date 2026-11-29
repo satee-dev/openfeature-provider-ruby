@@ -75,8 +75,7 @@ module OpenFeature
         @fetcher = Fetcher.new(base_url:, path: key.flag_file_path)
         @logger = logger || StderrLogger.new
         @timing = TIMING.merge(timing)
-        interval = (poll_interval.is_a?(Numeric) && poll_interval.to_f.finite?) ? poll_interval : DEFAULT_POLL_INTERVAL
-        @poll_interval = interval.clamp(@timing[:min_poll]..)
+        @poll_interval = [poll_interval, @timing[:min_poll]].max
         @evaluator = StaticEvaluator.new
         @metadata = ::OpenFeature::SDK::Provider::ProviderMetadata.new(name: "Satee").freeze
         @held = nil

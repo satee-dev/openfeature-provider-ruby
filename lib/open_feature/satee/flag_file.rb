@@ -61,10 +61,7 @@ module OpenFeature
 
       def self.integer_revision(metadata)
         revision = metadata["revision"] if metadata.is_a?(Hash)
-        case revision
-        when Integer then revision
-        when Float then revision.to_i if revision.finite? && revision == revision.floor
-        end
+        revision if revision.is_a?(Integer)
       end
 
       private_class_method :parse_json, :targeting?, :flag?, :integer_revision
