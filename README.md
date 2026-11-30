@@ -156,6 +156,11 @@ This stops polling and returns once the polling thread has ended. It also remove
 `add_handler`. Call it where your process shuts down, such as `at_exit`. A process that exits without it ends
 normally: the polling thread never keeps a process alive.
 
+Setting a provider again while it is still set does nothing: OpenFeature starts a provider only once until it is shut
+down or replaced. To start it over, call `OpenFeature::SDK.shutdown` and set it again, or create a new provider. Don't
+call the provider's own `shutdown` while it is set: polling stops, but OpenFeature keeps serving its last flags and
+reports nothing.
+
 ## Ruby support
 
 Ruby 3.4 or later, the versions `openfeature-sdk` supports.
