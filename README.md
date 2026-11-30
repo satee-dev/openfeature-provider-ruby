@@ -24,8 +24,8 @@ flags.fetch_boolean_value(flag_key: "new-checkout", default_value: false)
 `Satee::OpenFeature::Provider.new(sdk_key: "...")` takes the key directly instead.
 
 The key is checked when the provider is created. A missing key, a browser key (`satee_client_`), or anything other
-than `satee_server_` followed by 24 base58 characters raises `Satee::OpenFeature::Provider::ConfigurationError`. The
-message never contains the key.
+than `satee_server_` followed by 24 base58 characters raises `Satee::OpenFeature::Provider::ConfigurationError`. Its
+`category` is `:missing`, `:client_key` or `:invalid`, and its message never contains the key.
 
 ## How flags are read
 
@@ -47,6 +47,7 @@ Ruby 3.4 or later, the versions `openfeature-sdk` supports.
 CI runs these commands on Ruby 3.4 and 4.0. Run them the same way before opening a pull request:
 
 ```sh
+git submodule update --init
 bundle install
 bundle exec standardrb
 bundle exec rspec
@@ -55,6 +56,9 @@ bundle exec steep check
 ```
 
 `bundle exec rake` runs Standard, RSpec and Steep in one go, once the RBS collection is installed.
+
+`spec/conformance` is the [Satee provider conformance suite](https://github.com/satee-dev/openfeature-provider-conformance),
+pinned to one commit. Its key vectors, path IDs and flag file fixtures run as part of RSpec.
 
 ## License
 

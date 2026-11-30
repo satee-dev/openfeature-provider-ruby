@@ -2,6 +2,9 @@ module Satee
   module OpenFeature
     class Provider
       class ConfigurationError < Error
+        attr_reader category: :missing | :client_key | :invalid
+
+        def initialize: (String message, category: :missing | :client_key | :invalid) -> void
       end
     end
   end
