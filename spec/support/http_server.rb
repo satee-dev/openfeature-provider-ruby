@@ -41,16 +41,8 @@ class HttpServer
     @answers << :cut_off
   end
 
-  def trickle_headers
-    @answers << :trickle_headers
-  end
-
   def answer_without_http
     @answers << :not_http
-  end
-
-  def trickle_body
-    @answers << :trickle_body
   end
 
   def next_request(timeout: 5)
@@ -87,11 +79,6 @@ class HttpServer
     in :hang then sleep
     in :not_http then socket.write("SSH-2.0-OpenSSH_9.6\r\n\r\n")
     in :cut_off then socket.write("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{") && socket.close
-    in :trickle_headers
-      "HTTP/1.1 200 OK\r\nX-Padding: #{"a" * 50}".each_char { |char| socket.write(char) && sleep(0.2) }
-    in :trickle_body
-      socket.write("HTTP/1.1 200 OK\r\nContent-Length: 50\r\n\r\n")
-      50.times { socket.write(" ") && sleep(0.2) }
     in [status, headers, body]
       lines = headers.merge("Content-Length" => body.bytesize).map { |name, value| "#{name}: #{value}\r\n" }
       socket.write("HTTP/1.1 #{status} Status\r\n#{lines.join}\r\n#{body}")

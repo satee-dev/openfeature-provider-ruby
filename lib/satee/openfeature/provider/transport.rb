@@ -2,23 +2,21 @@
 
 require "net/http"
 require "openssl"
-require "timeout"
 require "zlib"
 
 module Satee
   module OpenFeature
     class Provider
-      # Requests the flag file, each request on its own thread and its own connection. A request ends on its own
-      # within its timeout, so a caller that stops waiting earlier can ignore the result.
+      # Requests the flag file, each request on its own thread and its own connection. The timeout bounds each
+      # connect, read and write rather than the whole request, so a caller that stops waiting can ignore a late result.
       class Transport
         Response = Data.define(:status, :etag, :body, :retry_after)
         Failure = Data.define(:error_class)
-        class TimedOut < StandardError; end
 
         # What a server, a network or a proxy can cause. Anything else raised while fetching is a defect in this
         # provider or the standard library.
         NETWORK_ERRORS = [
-          TimedOut, Timeout::Error, SocketError, SystemCallError, IOError, OpenSSL::SSL::SSLError,
+          Timeout::Error, SocketError, SystemCallError, IOError, OpenSSL::SSL::SSLError,
           Net::ProtocolError, Net::HTTPBadResponse, Net::HTTPHeaderSyntaxError, Zlib::Error
         ].freeze
 
@@ -37,18 +35,18 @@ module Satee
 
         private
 
-        # Socket timeouts bound each connect, read and write rather than the request, so one deadline around the whole
-        # exchange is what ends a slow proxy, handshake or trickling server.
         def fetch(headers)
           connection = Net::HTTP.new(@uri.hostname.to_s, @uri.port)
           connection.use_ssl = @uri.scheme == "https"
           connection.max_retries = 0
           connection.ignore_eof = false
+          connection.open_timeout = @timeout
+          connection.ssl_timeout = @timeout
+          connection.read_timeout = @timeout
+          connection.write_timeout = @timeout
           begin
-            response = Timeout.timeout(@timeout, TimedOut) do
-              connection.start
-              connection.request(Net::HTTP::Get.new(@uri.request_uri, headers))
-            end
+            connection.start
+            response = connection.request(Net::HTTP::Get.new(@uri.request_uri, headers))
             Response.new(status: response.code.to_i, etag: response["ETag"], body: response.body.to_s, retry_after: response["Retry-After"])
           rescue *NETWORK_ERRORS => e
             Failure.new(error_class: e.class)
@@ -65,10 +63,8 @@ module Satee
           {@uri.to_s => "[flag file URL]"}.merge((path.length > 1) ? {path => "[flag file path]"} : {})
         end
 
-        # The deadline can land after the socket opens but before Net::HTTP marks the connection started, where
-        # #finish would leave it open; #do_finish closes whatever socket exists.
         def close(connection)
-          connection.send(:do_finish)
+          connection.finish if connection.started?
         rescue IOError, SystemCallError, OpenSSL::SSL::SSLError
           nil
         end

@@ -17,9 +17,6 @@ module Satee
           def self.new: (error_class: Class) -> Failure
         end
 
-        class TimedOut < StandardError
-        end
-
         NETWORK_ERRORS: Array[singleton(StandardError)]
 
         type result = Response | Failure | Provider::Defect

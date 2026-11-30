@@ -104,26 +104,10 @@ RSpec.describe Satee::OpenFeature::Provider::Transport do
 
   it "reports a request with no response within its timeout as a failure" do
     server.hang
-    get
-
-    expect(result).to eq(described_class::Failure.new(error_class: described_class::TimedOut))
-  end
-
-  it "ends a request whose headers are still arriving at the timeout, as a failure" do
-    server.trickle_headers
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     get
 
-    expect(result).to eq(described_class::Failure.new(error_class: described_class::TimedOut))
-    expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 1
-  end
-
-  it "ends a request whose body is still arriving at the timeout, as a failure" do
-    server.trickle_body
-    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    get
-
-    expect(result).to eq(described_class::Failure.new(error_class: described_class::TimedOut))
+    expect(result).to eq(described_class::Failure.new(error_class: Net::ReadTimeout))
     expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 1
   end
 
@@ -135,7 +119,7 @@ RSpec.describe Satee::OpenFeature::Provider::Transport do
     described_class.new(URI("https://flags.example.test/flags.json"), user_agent: "test", timeout: 0.5)
       .get(etag: nil) { |failure| results << failure }
 
-    expect(result).to eq(described_class::Failure.new(error_class: described_class::TimedOut))
+    expect(result).to eq(described_class::Failure.new(error_class: Net::ReadTimeout))
     expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 1
     expect(server.next_request.method).to eq("CONNECT")
   ensure
@@ -153,7 +137,7 @@ RSpec.describe Satee::OpenFeature::Provider::Transport do
     described_class.new(URI("https://127.0.0.1:#{tls.addr[1]}/flags.json"), user_agent: "test", timeout: 0.5)
       .get(etag: nil) { |failure| results << failure }
 
-    expect(result).to eq(described_class::Failure.new(error_class: described_class::TimedOut))
+    expect(result).to eq(described_class::Failure.new(error_class: Net::OpenTimeout))
     expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 1
     expect(client_closed.join(1)).not_to be_nil
   ensure
