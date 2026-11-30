@@ -2,6 +2,7 @@
 
 module Satee
   module OpenFeature
+    # Restarts polling in a forked child, which inherits the parent's providers but not their threads.
     # fork, Process.fork and IO.popen("-") fork through Process._fork, which returns 0 in the child; Process.daemon
     # forks without it.
     module ForkHook

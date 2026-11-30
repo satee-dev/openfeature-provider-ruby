@@ -5,6 +5,7 @@ require "digest"
 module Satee
   module OpenFeature
     # @api private
+    # A server SDK key, reduced to the flag file path it names and a hint that is safe to log.
     class SdkKey
       PREFIX = "satee_server_"
       BROWSER_PREFIX = "satee_client_"

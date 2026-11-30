@@ -5,6 +5,7 @@ require "json"
 module Satee
   module OpenFeature
     # @api private
+    # Turns a downloaded flag file into a FlagSet, or raises FlagFileError for one the provider must not serve.
     module FlagFile
       FLAG_FIELDS = %w[state variants defaultVariant metadata].freeze
       STATES = %w[ENABLED DISABLED].freeze
