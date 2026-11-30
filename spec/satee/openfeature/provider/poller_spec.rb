@@ -649,6 +649,36 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
     end
   end
 
+  describe "an exception that ends polling" do
+    it "reports ERROR and logs the class before it ends the thread, and leaves the exception to propagate" do
+      load_flags
+      transport.break_with(NotImplementedError.new("https://flags.example.test/v1/0123456789abcdef/flags.json"))
+      thread = poller.instance_variable_get(:@thread)
+      thread.report_on_exception = false
+
+      expect { clock.advance(5) }.to raise_error(NotImplementedError)
+      expect { thread.join(5) }.to raise_error(NotImplementedError)
+      expect(events_since).to eq([["PROVIDER_ERROR", {error_code: "GENERAL"}]])
+      expect(logger.lines).to eq([[:error, "Satee polling stopped on NotImplementedError. Flags will not refresh in this process."]])
+      expect { poller.stop }.to raise_error(NotImplementedError)
+      @starter = nil
+    end
+
+    it "is not reported once polling was stopped" do
+      load_flags
+      transport.break_with(NotImplementedError.new)
+      thread = poller.instance_variable_get(:@thread)
+      thread.report_on_exception = false
+      poller.instance_variable_set(:@stopped, true)
+
+      expect { clock.advance(5) }.to raise_error(NotImplementedError)
+      expect { thread.join(5) }.to raise_error(NotImplementedError)
+      expect(logger.lines).to be_empty
+      expect(events_since).to be_empty
+      @starter = nil
+    end
+  end
+
   describe "#restart_in_child" do
     it "reports ERROR and logs it when a forked child cannot start polling" do
       load_flags

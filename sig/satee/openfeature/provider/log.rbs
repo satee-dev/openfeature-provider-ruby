@@ -37,6 +37,8 @@ module Satee
 
         def retry_after_ignored: (String value) -> void
 
+        def polling_stopped: (Class error_class) -> void
+
         def restart_failed: (StandardError error) -> void
 
         private

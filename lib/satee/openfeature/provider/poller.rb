@@ -75,7 +75,20 @@ module Satee
         private
 
         def spawn(&)
-          Thread.new(&).tap { |thread| thread.name = "satee-flags" }
+          Thread.new { reporting_death(&) }.tap { |thread| thread.name = "satee-flags" }
+        end
+
+        # An exception that ends polling is not rescued: it still ends the thread, reaches Ruby's thread report and
+        # anyone joining. The provider only stops claiming that its flags will refresh. Its message is not logged, as
+        # it may name the flag file URL.
+        def reporting_death
+          yield
+        ensure
+          error = $!
+          if error && !@stopped
+            enter_error unless @status == :error
+            @log.polling_stopped(error.class)
+          end
         end
 
         def run(started)

@@ -49,6 +49,8 @@ module Satee
 
         def spawn: () { () -> void } -> Thread
 
+        def reporting_death: () { () -> void } -> void
+
         def run: (Thread::Queue[untyped] started) -> void
 
         def serve: () -> void

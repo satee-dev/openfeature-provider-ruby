@@ -52,6 +52,10 @@ module Satee
           write(:debug, "Satee ignored a Retry-After that is neither seconds nor an HTTP date: #{value[0, 64].inspect}.")
         end
 
+        def polling_stopped(error_class)
+          write(:error, "Satee polling stopped on #{error_class}. Flags will not refresh in this process.")
+        end
+
         def restart_failed(error)
           write(:error, "Satee flags will not refresh in this forked process: polling could not restart (#{describe(error)}).")
         end

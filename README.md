@@ -92,6 +92,7 @@ The provider never takes your app down. It keeps the last flags it loaded and ke
 | A poll fails after flags loaded                 | the flags last loaded            | `STALE` | warn, then info on recovery    |
 | Satee answers `404` or `403` for the key        | the flags last loaded, if any    | `ERROR` | error naming the key's last four characters, then info on recovery |
 | A poll after flags loaded brings a file the provider cannot use | the flags last loaded | `STALE` | warn |
+| An exception that is not a `StandardError` ends polling | the flags last loaded, if any | `ERROR` | error |
 | A forked child cannot start polling             | the flags its parent held, if any | `ERROR` | error                          |
 
 - During startup a failed request is retried every second.
@@ -108,6 +109,11 @@ Every other failed poll is logged at debug only, and so is a `Retry-After` that 
 An error that no server or network causes, such as a `NoMethodError`, is a defect in the provider. It is logged at
 error with its class and message, and polling continues. A defect while requesting or taking the flags counts as a
 failed poll. One anywhere else in polling reports `ERROR` until a poll succeeds. Please report either.
+
+An exception that is not a `StandardError`, such as `LoadError` or `SystemStackError`, raised while the provider
+handles a response or calls your code ends polling for good. The provider reports `ERROR` and logs at error that its
+flags will no longer refresh, naming the exception's class. The exception still ends the thread, so Ruby reports it
+as usual. One raised while requesting ends only that request, which counts as a failed poll.
 
 A `StandardError` from your own code does not stop polling either:
 
