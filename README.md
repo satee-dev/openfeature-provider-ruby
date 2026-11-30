@@ -146,6 +146,10 @@ and carries on, without waiting for a new startup. This covers Puma in cluster m
 
 With Puma's `preload_app!`, the initializer runs once in the master and the master keeps polling too.
 
+The provider looks up `flags.satee.dev` on a background thread, and Ruby makes `fork` wait for any lookup still
+running. If the system DNS resolver hangs, a fork, such as Puma booting its workers, can wait until the resolver gives
+up, even after the provider has abandoned the request at 5 seconds. A responsive resolver avoids this.
+
 ## Shutdown
 
 ```ruby
