@@ -1,0 +1,36 @@
+module Satee
+  module OpenFeature
+    class Provider
+      interface _Logger
+        def debug: (String message) -> untyped
+
+        def info: (String message) -> untyped
+
+        def warn: (String message) -> untyped
+
+        def error: (String message) -> untyped
+      end
+
+      class Log
+        @logger: _Logger
+        @key_hint: String
+
+        def initialize: (_Logger logger, key_hint: String) -> void
+
+        def not_ready: () -> void
+
+        def key_not_found: () -> void
+
+        def request_refused: () -> void
+
+        def stale: () -> void
+
+        def recovered: () -> void
+
+        private
+
+        def write: () { () -> untyped } -> void
+      end
+    end
+  end
+end

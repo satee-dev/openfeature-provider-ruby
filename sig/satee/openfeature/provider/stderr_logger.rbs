@@ -1,0 +1,19 @@
+module Satee
+  module OpenFeature
+    class Provider
+      class StderrLogger
+        def debug: (String _message) -> nil
+
+        def info: (String message) -> void
+
+        def warn: (String message) -> void
+
+        def error: (String message) -> void
+
+        private
+
+        def write: (String level, String message) -> void
+      end
+    end
+  end
+end

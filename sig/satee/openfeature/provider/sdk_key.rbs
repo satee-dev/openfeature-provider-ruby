@@ -11,6 +11,8 @@ module Satee
 
         def path_id: () -> String
 
+        def hint: () -> String
+
         def inspect: () -> String
 
         def to_s: () -> String

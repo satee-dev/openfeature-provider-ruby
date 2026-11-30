@@ -20,6 +20,8 @@ module Satee
         @poll_interval: Integer | Float
         @on_flags: ^(FlagFile) -> void
         @on_event: ^(String, Hash[Symbol, untyped]) -> void
+        @log: Log
+        @error_reason: Integer?
         @status: :not_ready | :ready | :stale | :error
         @flag_file: FlagFile?
         @etag: String?
@@ -34,7 +36,7 @@ module Satee
         @next_poll: time?
         @poll_after: time?
 
-        def initialize: (transport: _Transport, clock: _Clock, poll_interval: Integer | Float, on_flags: ^(FlagFile) -> void, on_event: ^(String, Hash[Symbol, untyped]) -> void) -> void
+        def initialize: (transport: _Transport, clock: _Clock, poll_interval: Integer | Float, on_flags: ^(FlagFile) -> void, on_event: ^(String, Hash[Symbol, untyped]) -> void, log: Log) -> void
 
         def start: () -> void
 
@@ -66,7 +68,7 @@ module Satee
 
         def fail_poll: () -> outcome
 
-        def refuse: () -> outcome
+        def refuse: (Integer code) -> outcome
 
         def end_startup: () -> void
 

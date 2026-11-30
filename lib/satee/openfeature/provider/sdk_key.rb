@@ -18,6 +18,8 @@ module Satee
           define_singleton_method(:path_id) do
             Digest::SHA256.hexdigest(PATH_LABEL + body)[0, 32] #: String
           end
+          hint = body[-4..] #: String
+          define_singleton_method(:hint) { hint }
           freeze
         end
 

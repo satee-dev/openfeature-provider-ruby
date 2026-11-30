@@ -14,6 +14,10 @@ RSpec.describe Satee::OpenFeature::Provider::SdkKey do
     expect(key.path_id).to eq("b0c0c965477220edb232a9cabcfb54fc")
   end
 
+  it "hints at the key by its last four characters" do
+    expect(key.hint).to eq("cHd6")
+  end
+
   it "keeps the key out of inspect and to_s" do
     expect([key.inspect, key.to_s]).to all(satisfy { |text| !reveals_key?(text) })
   end

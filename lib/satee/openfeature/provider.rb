@@ -29,11 +29,12 @@ module Satee
 
       attr_reader :metadata
 
-      # poll_interval is in seconds; a value under one second is raised to one. clock: and transport: are seams for
-      # tests.
-      def initialize(sdk_key: ENV["SATEE_SDK_KEY"], poll_interval: DEFAULT_POLL_INTERVAL, clock: Clock.new, transport: Transport)
+      # poll_interval is in seconds; a value under one second is raised to one. logger: takes any object with debug,
+      # info, warn and error methods that accept a string. clock: and transport: are seams for tests.
+      def initialize(sdk_key: ENV["SATEE_SDK_KEY"], poll_interval: DEFAULT_POLL_INTERVAL, logger: StderrLogger.new, clock: Clock.new, transport: Transport)
         @sdk_key = SdkKey.new(sdk_key)
         @poll_interval = [poll_interval, MIN_POLL_INTERVAL].max
+        @log = Log.new(logger, key_hint: @sdk_key.hint)
         @clock = clock
         @transport = transport
         @metadata = ::OpenFeature::SDK::Provider::ProviderMetadata.new(name: NAME).freeze
@@ -103,7 +104,8 @@ module Satee
           clock: @clock,
           poll_interval: @poll_interval,
           on_flags: ->(flag_file) { replace_flags(flag_file) },
-          on_event: ->(event, details) { emit_event(event, details) }
+          on_event: ->(event, details) { emit_event(event, details) },
+          log: @log
         )
       end
 

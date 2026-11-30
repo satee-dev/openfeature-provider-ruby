@@ -15,13 +15,15 @@ module Satee
         IMF_FIXDATE = /\A(Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT\z/
         private_constant :STARTUP_WAIT, :STARTUP_RETRY, :REQUEST_TIMEOUT, :KEY_ERROR_INTERVAL, :IMF_FIXDATE
 
-        def initialize(transport:, clock:, poll_interval:, on_flags:, on_event:)
+        def initialize(transport:, clock:, poll_interval:, on_flags:, on_event:, log:)
           @transport = transport
           @clock = clock
           @poll_interval = poll_interval
           @on_flags = on_flags
           @on_event = on_event
+          @log = log
           @status = :not_ready
+          @error_reason = nil
           @flag_file = nil
           @etag = nil
           @request_id = 0
@@ -137,8 +139,8 @@ module Satee
             accept(FlagFile.parse(body), etag)
           in Transport::Response[status: 304] if @flag_file
             succeed
-          in Transport::Response[status: 404 | 403]
-            refuse
+          in Transport::Response[status: 404 | 403 => code]
+            refuse(code)
           else
             fail_poll
           end
@@ -166,24 +168,39 @@ module Satee
         end
 
         def succeed
-          change_status(:ready, ::OpenFeature::SDK::ProviderEvent::PROVIDER_READY) unless @status == :ready
+          unless @status == :ready
+            @log.recovered unless @status == :not_ready
+            @error_reason = nil
+            change_status(:ready, ::OpenFeature::SDK::ProviderEvent::PROVIDER_READY)
+          end
           :success
         end
 
         def fail_poll
-          change_status(:stale, ::OpenFeature::SDK::ProviderEvent::PROVIDER_STALE) if @status == :ready
+          if @status == :ready
+            @log.stale
+            change_status(:stale, ::OpenFeature::SDK::ProviderEvent::PROVIDER_STALE)
+          end
           :failure
         end
 
-        def refuse
+        # A key error is logged even while in error for another reason, so the host learns the key is the problem.
+        def refuse(code)
           enter_error unless @status == :error
+          if @error_reason != code
+            (code == 404) ? @log.key_not_found : @log.request_refused
+          end
+          @error_reason = code
           :key_error
         end
 
         def end_startup
           @startup_deadline = nil
           @next_poll = @poll_after unless @request_deadline
-          enter_error if @status == :not_ready
+          if @status == :not_ready
+            enter_error
+            @log.not_ready
+          end
           @started.close
         end
 

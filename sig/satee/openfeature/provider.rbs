@@ -20,6 +20,7 @@ module Satee
       @sdk_key: SdkKey
       @flag_file: FlagFile?
       @poll_interval: Integer | Float
+      @log: Log
       @clock: _Clock
       @transport: _TransportFactory
       @poller: Poller?
@@ -27,7 +28,7 @@ module Satee
 
       attr_reader metadata: ::OpenFeature::SDK::Provider::ProviderMetadata
 
-      def initialize: (?sdk_key: String?, ?poll_interval: Integer | Float, ?clock: _Clock, ?transport: _TransportFactory) -> void
+      def initialize: (?sdk_key: String?, ?poll_interval: Integer | Float, ?logger: _Logger, ?clock: _Clock, ?transport: _TransportFactory) -> void
 
       def init: (?::OpenFeature::SDK::EvaluationContext? _evaluation_context) -> void
 

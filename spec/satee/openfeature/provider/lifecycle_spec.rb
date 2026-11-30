@@ -5,13 +5,15 @@ require "open_feature/sdk/isolated"
 require_relative "../../../support/virtual_clock"
 require_relative "../../../support/fake_transport"
 require_relative "../../../support/http_server"
+require_relative "../../../support/recording_logger"
 
 RSpec.describe Satee::OpenFeature::Provider, "lifecycle" do
   let(:api) { OpenFeature::SDK::Isolated.create_api }
   let(:clock) { VirtualClock.new }
   let(:transport) { FakeTransport.new }
   let(:options) { {} }
-  let(:provider) { described_class.new(sdk_key: "satee_server_7Rq2mXv9KpL4nTz8WbY3cHd6", clock:, transport:, **options) }
+  let(:logger) { RecordingLogger.new }
+  let(:provider) { described_class.new(sdk_key: "satee_server_7Rq2mXv9KpL4nTz8WbY3cHd6", logger:, clock:, transport:, **options) }
   let(:events) { [] }
 
   before do
@@ -81,6 +83,22 @@ RSpec.describe Satee::OpenFeature::Provider, "lifecycle" do
     transport.serve_file(flag_file(43, "off"), etag: '"r43"')
     clock.advance(5)
     expect(changed).to eq([["new-checkout"]])
+  end
+
+  it "logs to the host's logger, naming the key only by its last four characters" do
+    transport.serve_status(404)
+    api.set_provider_and_wait(provider)
+
+    expect(logger.take_categories).to eq([[:error, "key-not-found"]])
+    expect(logger.lines.map(&:last)).to all(include("cHd6"))
+    expect(logger.lines.map(&:last)).to all(satisfy { |line| !line.include?("7Rq2mXv9KpL4nTz8WbY3cHd6") && !line.include?("b0c0c965477220edb232a9cabcfb54fc") && !line.include?("flags.json") })
+  end
+
+  it "logs to standard error when the host supplies no logger" do
+    transport.serve_status(404)
+    quiet = described_class.new(sdk_key: "satee_server_7Rq2mXv9KpL4nTz8WbY3cHd6", clock:, transport:)
+
+    expect { api.set_provider_and_wait(quiet) }.to output(/\Asatee-openfeature ERROR: .*ending in cHd6/).to_stderr
   end
 
   it "polls every five seconds by default" do
@@ -175,7 +193,7 @@ RSpec.describe Satee::OpenFeature::Provider, "lifecycle" do
         Satee::OpenFeature::Provider::Transport.new(server.uri(uri.path), user_agent:)
       end
     end
-    real = described_class.new(sdk_key: "satee_server_7Rq2mXv9KpL4nTz8WbY3cHd6", transport: real_transport)
+    real = described_class.new(sdk_key: "satee_server_7Rq2mXv9KpL4nTz8WbY3cHd6", logger:, transport: real_transport)
     server.answer(200, {"ETag" => '"r42"'}, flag_file(42))
 
     api.set_provider_and_wait(real)

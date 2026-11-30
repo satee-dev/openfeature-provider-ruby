@@ -4,6 +4,7 @@ require "json"
 require "open_feature/sdk/isolated"
 require_relative "support/virtual_clock"
 require_relative "support/fake_transport"
+require_relative "support/recording_logger"
 
 RSpec.describe "Satee provider conformance suite" do
   suite = File.expand_path("conformance", __dir__)
@@ -54,7 +55,7 @@ RSpec.describe "Satee provider conformance suite" do
     let(:api) { OpenFeature::SDK::Isolated.create_api }
     let(:client) { api.build_client }
     let(:provider) do
-      Satee::OpenFeature::Provider.new(sdk_key: "satee_server_7Rq2mXv9KpL4nTz8WbY3cHd6", clock: VirtualClock.new, transport:)
+      Satee::OpenFeature::Provider.new(sdk_key: "satee_server_7Rq2mXv9KpL4nTz8WbY3cHd6", logger: RecordingLogger.new, clock: VirtualClock.new, transport:)
     end
     let(:transport) { FakeTransport.new.tap { |fake| fake.serve_status(404) } }
 

@@ -3,6 +3,7 @@
 require "json"
 require_relative "../../../support/virtual_clock"
 require_relative "../../../support/fake_transport"
+require_relative "../../../support/recording_logger"
 
 RSpec.describe Satee::OpenFeature::Provider::Poller do
   let(:clock) { VirtualClock.new }
@@ -10,11 +11,13 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
   let(:events) { [] }
   let(:revisions) { [] }
   let(:poll_interval) { 5 }
+  let(:logger) { RecordingLogger.new }
   let(:poller) do
     described_class.new(
       transport:, clock:, poll_interval:,
       on_flags:,
-      on_event:
+      on_event:,
+      log: Satee::OpenFeature::Provider::Log.new(logger, key_hint: "cHd6")
     )
   end
   let(:on_flags) { ->(flag_file) { revisions << flag_file.revision } }
@@ -378,6 +381,112 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
         expect(requests).to be_empty
         clock.advance(0.001r)
         expect(requests.size).to eq(1)
+      end
+    end
+  end
+
+  describe "logging" do
+    def logs
+      logger.take_categories
+    end
+
+    it "logs nothing while startup loads flags and polls succeed" do
+      load_flags
+      clock.advance(10)
+
+      expect(logs).to be_empty
+    end
+
+    it "logs not-ready once when startup ends without a file, and recovered when one loads" do
+      transport.serve_status(503)
+      start
+      clock.advance(10)
+      expect(logs).to eq([[:error, "not-ready"]])
+
+      transport.serve_file(flag_file(42), etag: '"r42"')
+      clock.advance(5)
+      expect(logs).to eq([[:info, "recovered"]])
+    end
+
+    it "logs the key error, and not not-ready, when startup ends on a 404" do
+      transport.serve_status(404)
+      start
+      expect(logs).to eq([[:error, "key-not-found"]])
+    end
+
+    it "logs the key error, and not not-ready, when startup ends on a 403" do
+      transport.serve_status(403)
+      start
+      expect(logs).to eq([[:error, "request-refused"]])
+    end
+
+    it "logs a key error after not-ready, though the status stays in error" do
+      transport.serve_status(503)
+      start
+      clock.advance(5)
+      logs
+      events_since
+
+      transport.serve_status(404)
+      clock.advance(5)
+      expect(logs).to eq([[:error, "key-not-found"]])
+      expect(events_since).to be_empty
+    end
+
+    it "logs stale once on the first failed poll, and recovered on the next success" do
+      load_flags
+      transport.serve_status(500)
+      clock.advance(10)
+      expect(logs).to eq([[:warn, "stale"]])
+
+      transport.serve_file(flag_file(42), etag: '"r42"')
+      clock.advance(5)
+      expect(logs).to eq([[:info, "recovered"]])
+    end
+
+    it "logs each key error once until a different one arrives, whatever fails in between" do
+      load_flags
+      transport.serve_status(404)
+      clock.advance(5)
+      expect(logs).to eq([[:error, "key-not-found"]])
+
+      clock.advance(60)
+      transport.serve_status(503)
+      clock.advance(60)
+      transport.serve_status(404)
+      clock.advance(5)
+      expect(logs).to be_empty
+
+      transport.serve_status(403)
+      clock.advance(60)
+      expect(logs).to eq([[:error, "request-refused"]])
+      clock.advance(60)
+      expect(logs).to be_empty
+
+      transport.serve_status(404)
+      clock.advance(60)
+      expect(logs).to eq([[:error, "key-not-found"]])
+
+      transport.serve_file(flag_file(42), etag: '"r42"')
+      clock.advance(60)
+      expect(logs).to eq([[:info, "recovered"]])
+
+      transport.serve_status(403)
+      clock.advance(5)
+      expect(logs).to eq([[:error, "request-refused"]])
+    end
+
+    context "when the logger raises" do
+      let(:logger) { Object.new.tap { |object| %i[debug info warn error].each { |level| object.define_singleton_method(level) { |_message| raise NotImplementedError, "logger failed" } } } }
+
+      it "keeps polling" do
+        transport.serve_status(503)
+        start
+        clock.advance(5)
+        transport.serve_file(flag_file(42), etag: '"r42"')
+        clock.advance(5)
+
+        expect(revisions).to eq([42])
       end
     end
   end
