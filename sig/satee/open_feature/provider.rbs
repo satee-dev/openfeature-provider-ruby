@@ -21,7 +21,7 @@ module Satee
 
       attr_reader metadata: ::OpenFeature::SDK::Provider::ProviderMetadata
 
-      def initialize: (sdk_key: String?, ?poll_interval: Numeric, ?base_url: String, ?logger: _Logger?) -> void
+      def initialize: (sdk_key: String?, ?poll_interval: Integer | Float, ?base_url: String, ?logger: _Logger?) -> void
       def inspect: () -> String
       def emits_lifecycle_events?: () -> true
       def init: (?evaluation_context? evaluation_context) -> void
@@ -43,7 +43,7 @@ module Satee
 
       REQUEST_TIMEOUT: Integer
       SHUTDOWN_GRACE: Float
-      TIMING: Hash[Symbol, Numeric]
+      TIMING: Hash[Symbol, Integer | Float]
       REFUSED_MESSAGE: String
       LIVE: untyped
       LIVE_LOCK: Thread::Mutex
@@ -102,8 +102,8 @@ module Satee
       @hint: String
       @fetcher: Fetcher
       @logger: Object & _Logger
-      @timing: Hash[Symbol, Numeric]
-      @poll_interval: Numeric
+      @timing: Hash[Symbol, Integer | Float]
+      @poll_interval: Integer | Float
       @evaluator: StaticEvaluator
       @held: FlagSet?
       @etag: String?
@@ -117,7 +117,7 @@ module Satee
 
       private
 
-      def timing: () -> Hash[Symbol, Numeric]
+      def timing: () -> Hash[Symbol, Integer | Float]
       def resolve: (String flag_key, Symbol type, untyped default_value, evaluation_context? evaluation_context)
                  -> resolution
       def start: () -> Run?

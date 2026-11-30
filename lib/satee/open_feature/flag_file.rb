@@ -7,7 +7,9 @@ module Satee
     class FlagFileError < Error; end
 
     # A loaded flag file, deeply frozen so threads can share it without locks.
-    FlagSet = Data.define(:revision, :metadata, :flags) do
+    FlagSet = Data.define(:revision, :metadata, :flags)
+
+    class FlagSet
       # Merged on each call: a file's metadata merged into every flag up front grows with flags times keys.
       def metadata_of(key)
         own = flags.dig(key, "metadata")

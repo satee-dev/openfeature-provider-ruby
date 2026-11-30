@@ -184,9 +184,9 @@ module Satee
       end
 
       def spawn_poller(&)
-        @thread = Thread.new(&)
-        @thread.name = "satee-poller"
-        @thread.thread_variable_set(:fork_safe, true)
+        thread = @thread = Thread.new(&)
+        thread.name = "satee-poller"
+        thread.thread_variable_set(:fork_safe, true)
       end
 
       def stop
@@ -194,7 +194,10 @@ module Satee
         run&.stop
         return unless thread && !thread.equal?(Thread.current)
 
-        thread.join(SHUTDOWN_GRACE) || thread.kill.join(SHUTDOWN_GRACE)
+        return if thread.join(SHUTDOWN_GRACE)
+
+        thread.kill
+        thread.join(SHUTDOWN_GRACE)
       end
 
       def poll_until_stopped(run)
@@ -212,12 +215,16 @@ module Satee
           attempt_at = now
           result = poll(run, timeout: (deadline - attempt_at).clamp(0.001, REQUEST_TIMEOUT))
           retry_at = [now, attempt_at + @timing[:startup_retry]].max
-          return result unless result in Failed
-          return result if retry_at >= deadline || run.stopped?
+          case result
+          in Failed
+            return result if retry_at >= deadline || run.stopped?
 
-          log_failed_poll(result)
-          run.wakeup.pop(timeout: [retry_at - now, 0].max)
-          return result if run.stopped?
+            log_failed_poll(result)
+            run.wakeup.pop(timeout: [retry_at - now, 0].max)
+            return result if run.stopped?
+          else
+            return result
+          end
         end
       end
 
@@ -266,7 +273,8 @@ module Satee
       # An episode runs from the first failure to the next successful poll. A problem is not reported again while it
       # persists, and Stale never replaces an Error.
       def begin_episode(kind, message, reason = nil)
-        return if @episode && (kind == :stale || @episode.message == message)
+        episode = @episode
+        return if episode && (kind == :stale || episode.message == message)
 
         @episode = Episode.new(kind:, message:)
         line = "Satee: #{message} (#{@hint}#{", #{reason}" if reason})"
@@ -288,23 +296,21 @@ module Satee
       end
 
       def poll(run, timeout: REQUEST_TIMEOUT)
-        response = @fetcher.get(etag: @etag, timeout:)
-        return Unchanged.new if response in Fetcher::NotModified
-
-        etag = response.etag
-        case response.status
-        when 200
-          next_set = FlagFile.parse(response.body, held_revision: @held&.revision)
+        case @fetcher.get(etag: @etag, timeout:)
+        in Fetcher::NotModified then Unchanged.new
+        in Fetcher::Response(status: 200, etag:, body: String => body)
+          held = @held
+          next_set = FlagFile.parse(body, held_revision: held&.revision)
           return Failed.new(reason: "closed", ignored_file: false) if run.stopped?
 
-          changed = @held ? @held.changed_keys(next_set) : next_set.flags.keys
+          changed = held ? held.changed_keys(next_set) : next_set.flags.keys
           @last_success_at = now
           @held = next_set
           @etag = etag
           @rejected = nil
           Loaded.new(changed:)
-        when 403, 404 then Refused.new(status: response.status)
-        else Failed.new(reason: "HTTP #{response.status}", ignored_file: false)
+        in Fetcher::Response(status: 403 | 404 => status) then Refused.new(status:)
+        in Fetcher::Response(status:) then Failed.new(reason: "HTTP #{status}", ignored_file: false)
         end
       rescue => e
         reason = describe(e)
