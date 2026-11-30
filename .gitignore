@@ -1,0 +1,6 @@
+/.bundle/
+/.gem_rbs_collection/
+/pkg/
+/vendor/
+*.gem
+.idea/

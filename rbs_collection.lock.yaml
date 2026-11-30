@@ -1,0 +1,48 @@
+---
+path: ".gem_rbs_collection"
+gems:
+- name: delegate
+  version: '0'
+  source:
+    type: stdlib
+- name: fileutils
+  version: '0'
+  source:
+    type: stdlib
+- name: forwardable
+  version: '0'
+  source:
+    type: stdlib
+- name: openfeature-sdk
+  version: 0.8.1
+  source:
+    type: rubygems
+- name: pathname
+  version: '0'
+  source:
+    type: stdlib
+- name: rake
+  version: '13.4'
+  source:
+    type: git
+    name: ruby/gem_rbs_collection
+    revision: 2e621bfcf9c80d9dcab3fd67989634c67e53642d
+    remote: https://github.com/ruby/gem_rbs_collection.git
+    repo_dir: gems
+- name: singleton
+  version: '0'
+  source:
+    type: stdlib
+- name: timeout
+  version: '0'
+  source:
+    type: stdlib
+- name: zeitwerk
+  version: '2.8'
+  source:
+    type: git
+    name: ruby/gem_rbs_collection
+    revision: 2e621bfcf9c80d9dcab3fd67989634c67e53642d
+    remote: https://github.com/ruby/gem_rbs_collection.git
+    repo_dir: gems
+gemfile_lock_path: Gemfile.lock
