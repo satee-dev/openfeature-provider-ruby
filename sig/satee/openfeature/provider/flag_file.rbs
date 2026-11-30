@@ -1,0 +1,24 @@
+module Satee
+  module OpenFeature
+    class Provider
+      class FlagFile
+        MAX_REVISION: Integer
+        VARIANTS: Hash[String, bool]
+        STATES: Hash[String, bool]
+
+        attr_reader revision: Integer
+        attr_reader flags: Hash[String, Flag]
+
+        def self.parse: (String json) -> FlagFile
+
+        private
+
+        def self.parse_flag: (String key, untyped definition) -> Flag
+
+        def self.new: (revision: Integer, flags: Hash[String, Flag]) -> FlagFile
+
+        def initialize: (revision: Integer, flags: Hash[String, Flag]) -> void
+      end
+    end
+  end
+end

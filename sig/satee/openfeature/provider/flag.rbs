@@ -1,0 +1,16 @@
+module Satee
+  module OpenFeature
+    class Provider
+      class Flag < Data
+        attr_reader enabled: bool
+        attr_reader variant: String
+
+        def self.new: (enabled: bool, variant: String) -> instance
+
+        def initialize: (enabled: bool, variant: String) -> void
+
+        def value: () -> bool
+      end
+    end
+  end
+end
