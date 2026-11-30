@@ -1,0 +1,28 @@
+module Satee
+  module OpenFeature
+    class Provider
+      module ForkRestart
+        self.@pollers: ObjectSpace::WeakMap[Poller, true]
+        self.@lock: Thread::Mutex
+
+        def self.track: (Poller poller) -> void
+
+        def self.untrack: (Poller poller) -> void
+
+        def self.restart_all: () -> void
+
+        module Hook : _Fork
+          def _fork: () -> Integer
+
+          def daemon: (?boolish nochdir, ?boolish noclose) -> Integer
+        end
+
+        interface _Fork
+          def _fork: () -> Integer
+
+          def daemon: (?boolish nochdir, ?boolish noclose) -> Integer
+        end
+      end
+    end
+  end
+end

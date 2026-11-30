@@ -683,5 +683,14 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
 
       expect(@starter.join(1)).not_to be_nil
     end
+
+    it "keeps a forked child from polling, even when the fork came before the poller stopped being tracked" do
+      transport.serve_file(flag_file(42), etag: '"r42"')
+      start
+      poller.stop
+      poller.restart_in_child
+
+      expect(Thread.list.count { |thread| thread.name == "satee-flags" && thread.alive? }).to eq(0)
+    end
   end
 end

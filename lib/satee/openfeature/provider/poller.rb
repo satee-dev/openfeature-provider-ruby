@@ -40,17 +40,28 @@ module Satee
           @lock.synchronize do
             return if @stopped
 
-            thread = Thread.new { run(started) }
-            thread.name = "satee-flags"
-            @thread = thread
+            @started = started
+            @startup_deadline = @clock.now + STARTUP_WAIT
+            ForkRestart.track(self)
+            @thread = spawn { run(started) }
           end
           started.pop
+        end
+
+        # Called in a forked child, where the polling thread did not survive. Carries on from the state the parent
+        # held, on a new thread and without blocking, and sends again a request the parent had in flight.
+        def restart_in_child
+          return if @stopped || @thread == Thread.current
+
+          @next_poll ||= @clock.now
+          @thread = spawn { serve }
         end
 
         # Safe to call before #start, more than once, and from a thread still blocked in #start.
         def stop
           thread = @lock.synchronize do
             @stopped = true
+            ForkRestart.untrack(self)
             @thread
           end
           @mailbox.push(:stop)
@@ -59,10 +70,18 @@ module Satee
 
         private
 
+        def spawn(&)
+          Thread.new(&).tap { |thread| thread.name = "satee-flags" }
+        end
+
         def run(started)
-          @started = started
-          @startup_deadline = @clock.now + STARTUP_WAIT
           request
+          serve
+        ensure
+          started.close
+        end
+
+        def serve
           loop do
             case @mailbox.pop(next_deadline)
             in nil then fire_due_timers
@@ -70,8 +89,6 @@ module Satee
             in :stop then break
             end
           end
-        ensure
-          started.close
         end
 
         def next_deadline
@@ -105,7 +122,7 @@ module Satee
           startup_deadline = @startup_deadline
           if startup_deadline && outcome == :failure
             retry_at = finished + delay(outcome, STARTUP_RETRY, wait)
-            @next_poll = retry_at if retry_at < startup_deadline
+            @next_poll = (retry_at < startup_deadline) ? retry_at : @poll_after
           elsif startup_deadline
             end_startup
           else

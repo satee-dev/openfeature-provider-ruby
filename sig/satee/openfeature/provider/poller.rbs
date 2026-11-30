@@ -41,11 +41,17 @@ module Satee
 
         def start: () -> void
 
+        def restart_in_child: () -> void
+
         def stop: () -> void
 
         private
 
+        def spawn: () { () -> void } -> Thread
+
         def run: (Thread::Queue[untyped] started) -> void
+
+        def serve: () -> void
 
         def next_deadline: () -> time?
 

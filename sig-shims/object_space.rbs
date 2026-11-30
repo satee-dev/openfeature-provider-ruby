@@ -1,0 +1,10 @@
+# rbs ships no signature for ObjectSpace::WeakMap; these are the methods the provider calls.
+module ObjectSpace
+  class WeakMap[K, V]
+    def []=: (K, V) -> V
+
+    def delete: (K) -> V?
+
+    def keys: () -> Array[K]
+  end
+end
