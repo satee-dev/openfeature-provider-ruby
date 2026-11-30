@@ -37,6 +37,13 @@ RSpec.describe Satee::OpenFeature::Provider::Transport do
     expect(result).to have_attributes(status: 304, body: "")
   end
 
+  it "takes a 304 that names a compression but has no body" do
+    server.answer(304, {"Content-Encoding" => "gzip"})
+    get
+
+    expect(result).to have_attributes(status: 304, body: "")
+  end
+
   it "passes Retry-After through unparsed" do
     server.answer(429, {"Retry-After" => "7"})
     get
@@ -143,5 +150,59 @@ RSpec.describe Satee::OpenFeature::Provider::Transport do
   ensure
     client_closed&.kill
     tls&.close
+  end
+
+  context "at the body size limit" do
+    subject(:transport) { described_class.new(server.uri, user_agent: "test", timeout: 5) }
+
+    let(:limit) { described_class::MAX_BODY_BYTES }
+
+    it "takes a body of exactly the limit" do
+      server.answer(200, {}, "x" * limit)
+      get
+
+      expect(result.body.bytesize).to eq(limit)
+    end
+
+    it "reports a body over the limit as a failure, without a Content-Length to refuse it by" do
+      chunks = Array.new(limit / 1024 + 1) { "400\r\n#{"x" * 1024}\r\n" }
+      server.answer(200, {"Transfer-Encoding" => "chunked"}, "#{chunks.join}0\r\n\r\n")
+      get
+
+      expect(result).to eq(described_class::Failure.new(error_class: described_class::BodyTooLarge))
+    end
+
+    it "reports a compressed body that decodes to over the limit as a failure" do
+      server.answer(200, {"Content-Encoding" => "gzip"}, Zlib.gzip("x" * (limit + 1)))
+      get
+
+      expect(result).to eq(described_class::Failure.new(error_class: described_class::BodyTooLarge))
+    end
+
+    it "refuses a Content-Length over the limit without reading the body, and closes the connection" do
+      server.announce_body(limit + 1)
+      get
+
+      expect(result).to eq(described_class::Failure.new(error_class: described_class::BodyTooLarge))
+      expect(server.next_hang_up(timeout: 1)).to be(true)
+    end
+  end
+
+  it "stops reading a body still arriving at the timeout, as a failure" do
+    server.drip_body(100, every: 0.05)
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    get
+
+    expect(result).to eq(described_class::Failure.new(error_class: described_class::BodyTooSlow))
+    expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 1
+  end
+
+  it "stops reading a compressed body still arriving at the timeout, though none of it has decoded yet" do
+    server.drip_body(100, every: 0.05, gzip: true)
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    get
+
+    expect(result).to eq(described_class::Failure.new(error_class: described_class::BodyTooSlow))
+    expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 1
   end
 end

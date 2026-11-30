@@ -11,6 +11,7 @@ class HttpServer
     @server = TCPServer.new("127.0.0.1", 0)
     @requests = Thread::Queue.new
     @answers = Thread::Queue.new
+    @hang_ups = Thread::Queue.new
     @connections = 0
     @threads = []
     @acceptor = Thread.new do
@@ -41,12 +42,25 @@ class HttpServer
     @answers << :cut_off
   end
 
+  def announce_body(length)
+    @answers << [:announce, length]
+  end
+
+  # With gzip, the dripped bytes extend a file name in the gzip header, which decodes to nothing.
+  def drip_body(length, every:, gzip: false)
+    @answers << [:drip, length, every, gzip]
+  end
+
   def answer_without_http
     @answers << :not_http
   end
 
   def next_request(timeout: 5)
     @requests.pop(timeout:)
+  end
+
+  def next_hang_up(timeout: 5)
+    @hang_ups.pop(timeout:)
   end
 
   def close
@@ -79,8 +93,18 @@ class HttpServer
     in :hang then sleep
     in :not_http then socket.write("SSH-2.0-OpenSSH_9.6\r\n\r\n")
     in :cut_off then socket.write("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{") && socket.close
+    in [:announce, length]
+      socket.write("HTTP/1.1 200 OK\r\nContent-Length: #{length}\r\n\r\n")
+      socket.read
+      @hang_ups << true
+    in [:drip, length, every, gzip]
+      encoding = gzip ? "Content-Encoding: gzip\r\n" : ""
+      socket.write("HTTP/1.1 200 OK\r\n#{encoding}Content-Length: #{length}\r\n\r\n")
+      socket.write([0x1f, 0x8b, 8, 0x08, 0, 0, 0, 0, 0, 3].pack("C*")) if gzip
+      length.times { sleep(every) && socket.write("x") }
     in [status, headers, body]
-      lines = headers.merge("Content-Length" => body.bytesize).map { |name, value| "#{name}: #{value}\r\n" }
+      headers = headers.merge("Content-Length" => body.bytesize) unless headers.key?("Transfer-Encoding")
+      lines = headers.map { |name, value| "#{name}: #{value}\r\n" }
       socket.write("HTTP/1.1 #{status} Status\r\n#{lines.join}\r\n#{body}")
     end
   end

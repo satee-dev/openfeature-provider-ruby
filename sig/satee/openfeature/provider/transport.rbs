@@ -17,6 +17,15 @@ module Satee
           def self.new: (error_class: Class) -> Failure
         end
 
+        MAX_BODY_BYTES: Integer
+        COMPRESSED: Array[String]
+
+        class BodyTooLarge < StandardError
+        end
+
+        class BodyTooSlow < StandardError
+        end
+
         NETWORK_ERRORS: Array[singleton(StandardError)]
 
         type result = Response | Failure | Provider::Defect
@@ -32,6 +41,12 @@ module Satee
         private
 
         def fetch: (Hash[String, String] headers) -> result
+
+        def read_body: (Net::HTTPResponse response, Float deadline) -> String
+
+        def append_within_limit: (String body, String piece) -> nil
+
+        def now: () -> Float
 
         def url_parts: () -> Hash[String, String]
 

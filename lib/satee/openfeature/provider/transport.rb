@@ -8,16 +8,25 @@ module Satee
   module OpenFeature
     class Provider
       # Requests the flag file, each request on its own thread and its own connection. The timeout bounds each
-      # connect, read and write rather than the whole request, so a caller that stops waiting can ignore a late result.
+      # connect, read and write, and reading the body stops once it has passed since the request started, but a server
+      # can still hold a request past it, so a caller that stops waiting can ignore a late result.
       class Transport
         Response = Data.define(:status, :etag, :body, :retry_after)
         Failure = Data.define(:error_class)
+
+        # The decoded body counts against it too, so a small compressed body cannot expand past it.
+        MAX_BODY_BYTES = 10 * 1024 * 1024
+        COMPRESSED = %w[gzip x-gzip deflate].freeze
+
+        class BodyTooLarge < StandardError; end
+
+        class BodyTooSlow < StandardError; end
 
         # What a server, a network or a proxy can cause. Anything else raised while fetching is a defect in this
         # provider or the standard library.
         NETWORK_ERRORS = [
           Timeout::Error, SocketError, SystemCallError, IOError, OpenSSL::SSL::SSLError,
-          Net::ProtocolError, Net::HTTPBadResponse, Net::HTTPHeaderSyntaxError, Zlib::Error
+          Net::ProtocolError, Net::HTTPBadResponse, Net::HTTPHeaderSyntaxError, Zlib::Error, BodyTooLarge, BodyTooSlow
         ].freeze
 
         def initialize(uri, user_agent:, timeout: 5)
@@ -36,6 +45,7 @@ module Satee
         private
 
         def fetch(headers)
+          deadline = now + @timeout
           connection = Net::HTTP.new(@uri.hostname.to_s, @uri.port)
           connection.use_ssl = @uri.scheme == "https"
           connection.max_retries = 0
@@ -45,8 +55,9 @@ module Satee
           connection.write_timeout = @timeout
           begin
             connection.start
-            response = connection.request(Net::HTTP::Get.new(@uri.request_uri, headers))
-            Response.new(status: response.code.to_i, etag: response["ETag"], body: response.body.to_s, retry_after: response["Retry-After"])
+            body = ""
+            response = connection.request(Net::HTTP::Get.new(@uri.request_uri, headers)) { |answer| body = read_body(answer, deadline) }
+            Response.new(status: response.code.to_i, etag: response["ETag"], body:, retry_after: response["Retry-After"])
           rescue *NETWORK_ERRORS => e
             Failure.new(error_class: e.class)
           rescue => e
@@ -54,6 +65,39 @@ module Satee
           ensure
             close(connection)
           end
+        end
+
+        # Inflates the body itself rather than through Net::HTTP, so the deadline is checked on every chunk read
+        # from the socket, including those a gzip header swallows without producing output.
+        def read_body(response, deadline)
+          raise BodyTooLarge if response.content_length.to_i > MAX_BODY_BYTES
+          response.decode_content = false
+          inflater = Zlib::Inflate.new(32 + Zlib::MAX_WBITS) if COMPRESSED.include?(response["Content-Encoding"]&.downcase)
+          body = +""
+          begin
+            response.read_body do |chunk|
+              raise BodyTooSlow if now > deadline
+              if inflater
+                inflater.inflate(chunk) { |piece| append_within_limit(body, piece) }
+              else
+                append_within_limit(body, chunk)
+              end
+            end
+            append_within_limit(body, inflater.finish) if inflater&.total_in&.positive?
+          ensure
+            inflater&.close
+          end
+          body
+        end
+
+        def append_within_limit(body, piece)
+          raise BodyTooLarge if body.bytesize + piece.bytesize > MAX_BODY_BYTES
+          body << piece
+          nil
+        end
+
+        def now
+          Process.clock_gettime(Process::CLOCK_MONOTONIC)
         end
 
         # The URL and its path, which holds the path ID, as a defect's message must never show them.
