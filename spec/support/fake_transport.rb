@@ -1,0 +1,54 @@
+# frozen_string_literal: true
+
+# Answers each request at once, on the caller's thread, the way the last #serve said. A hung request is held until
+# the spec releases it.
+class FakeTransport
+  Response = Satee::OpenFeature::Provider::Transport::Response
+  Failure = Satee::OpenFeature::Provider::Transport::Failure
+
+  attr_reader :etags
+
+  def initialize
+    @etags = []
+    @held = []
+    hang
+  end
+
+  def serve_file(body, etag:)
+    @answer = ->(sent) { (sent == etag) ? Response.new(status: 304, etag:, body: "", retry_after: nil) : Response.new(status: 200, etag:, body:, retry_after: nil) }
+  end
+
+  def serve_status(status)
+    @answer = ->(_etag) { status_response(status) }
+  end
+
+  def fail_with(error_class)
+    @answer = ->(_etag) { Failure.new(error_class:) }
+  end
+
+  def hang
+    @answer = nil
+  end
+
+  # Answers the oldest held request, as a response that arrives late.
+  def release_status(status)
+    @held.shift.call(status_response(status))
+  end
+
+  def release_file(body, etag:)
+    @held.shift.call(Response.new(status: 200, etag:, body:, retry_after: nil))
+  end
+
+  def get(etag:, &on_finish)
+    @etags << etag
+    return @held << on_finish unless @answer
+
+    on_finish.call(@answer.call(etag))
+  end
+
+  private
+
+  def status_response(status)
+    Response.new(status:, etag: nil, body: "", retry_after: nil)
+  end
+end

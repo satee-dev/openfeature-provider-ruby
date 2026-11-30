@@ -1,0 +1,69 @@
+module Satee
+  module OpenFeature
+    class Provider
+      interface _Transport
+        def get: (etag: String?) { (Transport::result) -> void } -> void
+      end
+
+      class Poller
+        type time = Float
+        type outcome = :success | :failure
+
+        STARTUP_WAIT: Integer
+        STARTUP_RETRY: Integer
+        REQUEST_TIMEOUT: Integer
+
+        @transport: _Transport
+        @clock: _Clock
+        @poll_interval: Integer | Float
+        @on_flags: ^(FlagFile) -> void
+        @on_event: ^(String, Hash[Symbol, String]) -> void
+        @status: :not_ready | :ready | :stale | :error
+        @flag_file: FlagFile?
+        @etag: String?
+        @request_id: Integer
+        @mailbox: _Mailbox
+        @thread: Thread
+        @started: Thread::Queue[untyped]
+        @startup_deadline: time?
+        @request_deadline: time?
+        @next_poll: time?
+        @poll_after: time?
+
+        def initialize: (transport: _Transport, clock: _Clock, poll_interval: Integer | Float, on_flags: ^(FlagFile) -> void, on_event: ^(String, Hash[Symbol, String]) -> void) -> void
+
+        def start: () -> void
+
+        def stop: () -> void
+
+        private
+
+        def run: (Thread::Queue[untyped] started) -> void
+
+        def next_deadline: () -> time?
+
+        def fire_due_timers: () -> void
+
+        def due?: (time? deadline, time now) -> bool
+
+        def request: () -> void
+
+        def finish: (Transport::result? result) -> void
+
+        def apply: (Transport::result? result) -> outcome
+
+        def accept: (FlagFile flag_file, String? etag) -> outcome
+
+        def succeed: () -> outcome
+
+        def fail_poll: () -> outcome
+
+        def end_startup: () -> void
+
+        def change_status: (:not_ready | :ready | :stale | :error status, String event, **String details) -> void
+
+        def notify: () { () -> void } -> void
+      end
+    end
+  end
+end
