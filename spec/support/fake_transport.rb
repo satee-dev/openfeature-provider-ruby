@@ -54,7 +54,8 @@ class FakeTransport
 
   private
 
+  # A callable retry_after is read when the response is sent.
   def status_response(status, retry_after: nil)
-    Response.new(status:, etag: nil, body: "", retry_after:)
+    Response.new(status:, etag: nil, body: "", retry_after: retry_after.respond_to?(:call) ? retry_after.call : retry_after)
   end
 end

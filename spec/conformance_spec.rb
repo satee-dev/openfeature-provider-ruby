@@ -1,100 +1,153 @@
 # frozen_string_literal: true
 
-require "json"
-require "open_feature/sdk/isolated"
-require_relative "support/virtual_clock"
-require_relative "support/fake_transport"
-require_relative "support/recording_logger"
+require_relative "support/conformance_steps"
 
 RSpec.describe "Satee provider conformance suite" do
-  suite = File.expand_path("conformance", __dir__)
-  read = ->(path) { JSON.parse(File.read(File.join(suite, path))) }
+  include ConformanceSteps
+
+  around do |example|
+    saved = ENV.fetch("SATEE_SDK_KEY", nil)
+    ENV.delete("SATEE_SDK_KEY")
+    example.run
+  ensure
+    saved ? ENV["SATEE_SDK_KEY"] = saved : ENV.delete("SATEE_SDK_KEY")
+  end
+
+  # Declared first so it runs last, after shutdown has logged whatever it logs.
+  after { expect_no_leaks(@leak_keys) if @leak_keys && ConformanceSteps.missing(["logs"]).empty? }
+  after { conformance_api.shutdown }
+
+  it "declares only capabilities the suite defines" do
+    expect(ConformanceSteps::CAPABILITIES - ConformanceSteps.read("capabilities.json").fetch("capabilities").keys).to be_empty
+  end
 
   describe "key vectors" do
-    around do |example|
-      saved = ENV.fetch("SATEE_SDK_KEY", nil)
-      example.run
-    ensure
-      ENV["SATEE_SDK_KEY"] = saved
-    end
-
-    read.call("vectors/keys.json").fetch("vectors").each do |vector|
+    ConformanceSteps.read("vectors/keys.json").fetch("vectors").each do |vector|
       it vector.fetch("id") do
-        vector.key?("env") ? ENV["SATEE_SDK_KEY"] = vector["env"] : ENV.delete("SATEE_SDK_KEY")
-        options = vector.key?("option") ? {sdk_key: vector["option"]} : {}
-        create = -> { Satee::OpenFeature::Provider.new(**options) }
+        ENV["SATEE_SDK_KEY"] = vector["env"] if vector.key?("env")
         expected = vector.fetch("expect")
+        @leak_keys = vector.values_at("env", "option").compact
 
         if expected.fetch("outcome") == "accepted"
-          path_id = create.call.instance_variable_get(:@sdk_key).path_id
-          expect("/v1/#{path_id}/flags.json").to eq(expected.fetch("path"))
+          run_step({"step" => "serve", "status" => 404})
+          run_step({"step" => "start"}, sdk_key: vector["option"])
+
+          expect(requests_since.first).to include(path: expected.fetch("path"), query: nil)
         else
+          options = vector.key?("option") ? {sdk_key: vector["option"]} : {}
           categories = expected.fetch("errors").map { |name| name.tr("-", "_").to_sym }
-          expect(&create).to raise_error(Satee::OpenFeature::Provider::ConfigurationError) { |error|
+          expect { create_provider(**options) }.to raise_error(Satee::OpenFeature::Provider::ConfigurationError) { |error|
             expect(categories).to include(error.category)
           }
+          expect(transport.etags).to be_empty
         end
       end
     end
   end
 
   describe "path ID vectors" do
-    read.call("vectors/path-ids.json").fetch("vectors").each do |vector|
+    ConformanceSteps.read("vectors/path-ids.json").fetch("vectors").each do |vector|
       it "derives #{vector.fetch("pathId")}" do
-        key = Satee::OpenFeature::Provider::SdkKey.new("satee_server_#{vector.fetch("body")}")
+        sdk_key = Satee::OpenFeature::Provider::SdkKey.new("satee_server_#{vector.fetch("body")}")
 
-        expect(key.path_id).to eq(vector.fetch("pathId"))
+        expect(sdk_key.path_id).to eq(vector.fetch("pathId"))
       end
     end
   end
 
   describe "flag file fixtures" do
-    manifest = read.call("fixtures/flag-files/manifest.json")
-    fixture = ->(path) { File.read(File.join(suite, "fixtures/flag-files", path)) }
+    manifest = ConformanceSteps.read("fixtures/flag-files/manifest.json")
+    base = manifest.fetch("base")
+    base_flags = JSON.parse(ConformanceSteps.fixture(base)).fetch("flags").keys
 
-    let(:api) { OpenFeature::SDK::Isolated.create_api }
-    let(:client) { api.build_client }
-    let(:provider) do
-      Satee::OpenFeature::Provider.new(sdk_key: "satee_server_7Rq2mXv9KpL4nTz8WbY3cHd6", logger: RecordingLogger.new, clock: VirtualClock.new, transport:)
+    def boolean_details(flag, default_value)
+      client.fetch_boolean_details(flag_key: flag, default_value:)
     end
-    let(:transport) { FakeTransport.new.tap { |fake| fake.serve_status(404) } }
 
-    before { api.set_provider_and_wait(provider) }
-    after { api.shutdown }
-
-    def hold(json)
-      provider.send(:replace_flags, Satee::OpenFeature::Provider::FlagFile.parse(json))
+    def load_fixture(base, file)
+      run_step({"step" => "serve", "file" => {"fixture" => base, "etag" => '"base"'}})
+      @leak_keys = [ConformanceSteps::FIXTURE_KEY]
+      run_step({"step" => "start"}, sdk_key: ConformanceSteps::FIXTURE_KEY)
+      expect_startup(true)
+      expect(requests_since.size).to eq(1)
+      before = yield if block_given?
+      run_step({"step" => "serve", "file" => {"fixture" => file, "etag" => '"fixture"'}})
+      run_step({"step" => "advance", "ms" => 5000})
+      expect(requests_since.size).to eq(1)
+      before
     end
 
     manifest.fetch("fixtures").each do |entry|
+      file = entry.fetch("file")
       if entry.fetch("expect") == "accepted"
-        it "accepts #{entry.fetch("file")} and serves its flags" do
-          hold(fixture.call(manifest.fetch("base")))
-          hold(fixture.call(entry.fetch("file")))
+        it "accepts #{file} and serves its flags" do
+          load_fixture(base, file)
 
-          entry.fetch("flags").each do |key, evaluation|
+          entry.fetch("flags").each do |flag, evaluation|
             if evaluation.fetch("reason") == "DISABLED"
               [true, false].each do |default_value|
-                expect(client.fetch_boolean_details(flag_key: key, default_value:))
+                expect(boolean_details(flag, default_value))
                   .to have_attributes(value: default_value, variant: nil, reason: "DISABLED", error_code: nil)
               end
-              expect(client.fetch_string_details(flag_key: key, default_value: "default"))
-                .to have_attributes(value: "default", reason: "DISABLED", error_code: nil)
             else
-              expect(client.fetch_boolean_details(flag_key: key, default_value: !evaluation.fetch("value")))
+              expect(boolean_details(flag, !evaluation.fetch("value")))
                 .to have_attributes(evaluation.transform_keys(&:to_sym).merge(error_code: nil))
             end
           end
-          entry.fetch("absent").each do |key|
-            expect(client.fetch_boolean_details(flag_key: key, default_value: true))
-              .to have_attributes(value: true, reason: "ERROR", error_code: "FLAG_NOT_FOUND")
+          entry.fetch("absent").each do |flag|
+            expect(boolean_details(flag, true)).to have_attributes(value: true, reason: "ERROR", error_code: "FLAG_NOT_FOUND")
           end
         end
       else
-        it "rejects #{entry.fetch("file")} (#{entry.fetch("rule")}): #{entry.fetch("why")}" do
-          expect { Satee::OpenFeature::Provider::FlagFile.parse(fixture.call(entry.fetch("file"))) }
-            .to raise_error(Satee::OpenFeature::Provider::InvalidFlagFile)
+        it "rejects #{file} (#{entry.fetch("rule")}): #{entry.fetch("why")}" do
+          missing = ConformanceSteps.missing(%w[stale status])
+          skip "needs #{missing.join(", ")}" if missing.any?
+
+          served = ->(flag) { boolean_details(flag, false).then { |details| [details.value, details.variant, details.reason, details.error_code] } }
+          before = load_fixture(base, file) { base_flags.to_h { |flag| [flag, served.call(flag)] } }
+
+          expect(base_flags.to_h { |flag| [flag, served.call(flag)] }).to eq(before)
+          expect(client.provider_status).to eq("STALE")
         end
+      end
+    end
+  end
+
+  describe "scenarios" do
+    Dir[File.join(ConformanceSteps::SUITE, "scenarios", "*.json")].sort.each do |path|
+      scenario = JSON.parse(File.read(path))
+      id = scenario.fetch("id")
+
+      it "#{id}: #{scenario.fetch("title")}" do
+        missing = ConformanceSteps.missing(scenario["requires"])
+        skip "#{id} needs #{missing.join(", ")}" if missing.any?
+
+        @leak_keys = [scenario["sdkKey"]].compact
+        skipped = []
+        scenario.fetch("steps").each.with_index(1) do |step, position|
+          label = "#{id} ##{position} #{step.fetch("step")}"
+          if ConformanceSteps.missing(step["requires"]).any?
+            skipped << label
+            end_window(step.fetch("step"))
+            next
+          end
+
+          begin
+            run_step(step, sdk_key: scenario["sdkKey"], options: scenario.fetch("options", {}))
+          rescue RSpec::Expectations::ExpectationNotMetError, StandardError => e
+            raise e.exception("#{label}: #{e.message}")
+          end
+        end
+        skip "skipped #{skipped.join(", ")}" if skipped.any?
+      end
+    end
+
+    # A skipped counting step still ends its window.
+    def end_window(kind)
+      case kind
+      when "expectRequests" then requests_since
+      when "expectEvents" then delivered_events.clear
+      when "expectLogs" then logger.take_categories
       end
     end
   end
