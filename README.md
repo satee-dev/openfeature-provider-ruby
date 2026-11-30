@@ -2,41 +2,139 @@
 
 An [OpenFeature](https://openfeature.dev) provider for reading [Satee](https://satee.dev) feature flags in Ruby.
 
-It is under development and not released yet. It does not download flags yet, so every flag returns the default you
-pass, with the error code `PROVIDER_NOT_READY`.
+The provider downloads your flags from Satee, keeps them in memory, and polls for changes in the background. Reading a
+flag never waits on the network.
 
-## Use
+The SDK key is for server code only. Never ship it in browser code: anyone who has it can read every flag.
+
+## Install
+
+```sh
+bundle add satee-openfeature-provider
+```
+
+This also installs [`openfeature-sdk`](https://github.com/open-feature/ruby-sdk), the API your code reads flags through.
+
+## Quickstart
 
 Set `SATEE_SDK_KEY` to the server key from the Setup page in Satee, then:
 
 ```ruby
-require "open_feature/sdk"
 require "satee/openfeature/provider"
 
 OpenFeature::SDK.configure do |config|
-  config.set_provider(Satee::OpenFeature::Provider.new)
+  config.set_provider_and_wait(Satee::OpenFeature::Provider.new)
 end
 
 flags = OpenFeature::SDK.build_client
-flags.fetch_boolean_value(flag_key: "new-checkout", default_value: false)
+puts flags.fetch_boolean_value(flag_key: "new-checkout", default_value: false)
 ```
 
-`Satee::OpenFeature::Provider.new(sdk_key: "...")` takes the key directly instead.
+Save it as `app.rb` and run it with `bundle exec ruby app.rb`. `set_provider_and_wait` returns once the flags have loaded or Satee refuses
+the key, and after at most 5 seconds otherwise. It never raises because Satee is unreachable, and polling goes on in
+the background.
+
+## Options
+
+```ruby
+require "logger"
+
+Satee::OpenFeature::Provider.new(
+  sdk_key: ENV["SATEE_SDK_KEY"], # the default
+  poll_interval: 5,              # seconds between polls (the default); values under 1 become 1
+  logger: Logger.new($stdout)    # any object with debug, info, warn and error methods
+)
+```
 
 The key is checked when the provider is created. A missing key, a browser key (`satee_client_`), or anything other
 than `satee_server_` followed by 24 base58 characters raises `Satee::OpenFeature::Provider::ConfigurationError`. Its
 `category` is `:missing`, `:client_key` or `:invalid`, and its message never contains the key.
 
+Without a `logger`, lines at info and above go to standard error and debug lines are dropped. No line ever contains
+the key, the path ID or the flag file URL; a line names the key only by its last four characters.
+
 ## How flags are read
 
-Every Satee flag is boolean. Reading a flag is a lookup in memory and never waits on the network. Once flags have
-loaded:
+Every Satee flag is boolean. Reading a flag is a lookup in memory. Once flags have loaded:
 
 - A flag returns the value of its default variant, `on` (`true`) or `off` (`false`), with the reason `STATIC`.
 - A flag that is not held returns the default you passed, with the error code `FLAG_NOT_FOUND`.
 - A disabled flag returns the default you passed, with the reason `DISABLED` and no error code.
-- Reading a flag with any getter other than `fetch_boolean_value` returns the default you passed, with the error code
-  `TYPE_MISMATCH`.
+- Reading an enabled flag with a getter other than `fetch_boolean_value` or `fetch_boolean_details` returns the default
+  you passed, with the error code `TYPE_MISMATCH`.
+
+Before any flags have loaded, every flag returns the default you passed, with the error code `PROVIDER_NOT_READY`.
+
+## Polling and changes
+
+The provider polls every `poll_interval` seconds with the flag file's ETag, so an unchanged file costs a `304`. A new
+file replaces the held flags all at once. A file with a lower revision than the one held is refused: the held flags
+stay, and it counts as a failed poll (see [When Satee is down](#when-satee-is-down)).
+
+When a new file changes flags, the provider emits `PROVIDER_CONFIGURATION_CHANGED` with the changed keys:
+
+```ruby
+OpenFeature::SDK.add_handler(OpenFeature::SDK::ProviderEvent::PROVIDER_CONFIGURATION_CHANGED, ->(details) {
+  puts "Satee flags changed: #{details[:flags_changed].join(", ")}"
+})
+```
+
+A key counts as changed when it was added or removed, was enabled or disabled, or is enabled and its default variant
+changed.
+
+## When Satee is down
+
+The provider never takes your app down. It keeps the last flags it loaded and keeps trying.
+
+| What happens                                    | Flags served                     | Status  | Logged                         |
+| ----------------------------------------------- | -------------------------------- | ------- | ------------------------------ |
+| Flags do not load within 5 seconds of startup   | your defaults                    | `ERROR` | error, then info on recovery   |
+| A poll fails after flags loaded                 | the flags last loaded            | `STALE` | warn, then info on recovery    |
+| Satee answers `404` or `403` for the key        | the flags last loaded, if any    | `ERROR` | error naming the key's last four characters, then info on recovery |
+| A poll after flags loaded brings a file the provider cannot use | the flags last loaded | `STALE` | warn |
+
+- During startup a failed request is retried every second.
+- After a `404` or `403`, polling slows to once a minute, or to `poll_interval` if that is longer, until the key works
+  again. A key that starts working needs no restart.
+- A `429` or `503` with `Retry-After` (seconds or an HTTP date) delays the next poll by that much, up to the same
+  limit.
+- Each request is abandoned after 5 seconds.
+- The status changes emit `PROVIDER_READY`, `PROVIDER_STALE` and `PROVIDER_ERROR`. `PROVIDER_ERROR` carries the error
+  code `PROVIDER_NOT_READY` while no flags are held, and `GENERAL` while held flags are served.
+
+Every other failed poll is logged at debug only.
+
+## Rails
+
+```ruby
+# config/initializers/satee.rb
+if ENV["SATEE_SDK_KEY"].present?
+  OpenFeature::SDK.configure do |config|
+    config.set_provider_and_wait(Satee::OpenFeature::Provider.new(logger: Rails.logger))
+  end
+end
+```
+
+Without a provider, OpenFeature returns your defaults, so environments with no key (tests, asset builds) boot and run
+without Satee. When Satee cannot be reached, boot waits up to 5 seconds, then continues on your defaults.
+
+## Forking servers and job runners
+
+Nothing to set up. After a fork, the child process keeps polling on its own: it starts from the flags its parent held
+and carries on, without waiting for a new startup. This covers Puma in cluster mode, Solid Queue's workers, and
+`fork` or `Process.daemon` in your own scripts. Sidekiq runs in one process, where every thread shares the provider.
+
+With Puma's `preload_app!`, the initializer runs once in the master and the master keeps polling too.
+
+## Shutdown
+
+```ruby
+OpenFeature::SDK.shutdown
+```
+
+This stops polling and returns once the polling thread has ended. It also removes every handler added with
+`add_handler`. Call it where your process shuts down, such as `at_exit`. A process that exits without it ends
+normally: the polling thread never keeps a process alive.
 
 ## Ruby support
 
@@ -58,7 +156,25 @@ bundle exec steep check
 `bundle exec rake` runs Standard, RSpec and Steep in one go, once the RBS collection is installed.
 
 `spec/conformance` is the [Satee provider conformance suite](https://github.com/satee-dev/openfeature-provider-conformance),
-pinned to one commit. Its key vectors, path IDs and flag file fixtures run as part of RSpec.
+pinned to one commit. Every check in it runs as part of RSpec.
+
+### Live check
+
+Before a release, the owner checks the provider against `flags.satee.dev` with a real server key and a flag that
+exists and is enabled in that project. From a checkout:
+
+```sh
+SATEE_SDK_KEY=<server key> bundle exec ruby -Ilib -e '
+  require "satee/openfeature/provider"
+  OpenFeature::SDK.configure { |config| config.set_provider_and_wait(Satee::OpenFeature::Provider.new) }
+  details = OpenFeature::SDK.build_client.fetch_boolean_details(flag_key: ARGV.fetch(0), default_value: false)
+  puts [details.value, details.variant, details.reason, details.error_code].inspect
+  OpenFeature::SDK.shutdown
+' <flag key>
+```
+
+It passes when it prints the flag's value and variant with the reason `"STATIC"` and no error code, for example
+`[true, "on", "STATIC", nil]`. Change the flag in Satee and run it again: the new value shows.
 
 ## License
 
