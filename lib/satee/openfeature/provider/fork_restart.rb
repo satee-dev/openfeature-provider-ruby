@@ -18,13 +18,8 @@ module Satee
           @lock.synchronize { @pollers.delete(poller) }
         end
 
-        # A poller that cannot restart must not break the host's fork.
         def self.restart_all
-          @lock.synchronize { @pollers.keys }.each do |poller|
-            poller.restart_in_child
-          rescue StandardError, ScriptError
-            nil
-          end
+          @lock.synchronize { @pollers.keys }.each(&:restart_in_child)
         end
 
         module Hook

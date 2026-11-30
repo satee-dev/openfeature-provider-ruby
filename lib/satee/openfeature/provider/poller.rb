@@ -49,12 +49,16 @@ module Satee
         end
 
         # Called in a forked child, where the polling thread did not survive. Carries on from the state the parent
-        # held, on a new thread and without blocking, and sends again a request the parent had in flight.
+        # held, on a new thread and without blocking, and sends again a request the parent had in flight. A child
+        # that cannot start the thread reports ERROR, since its flags will no longer refresh.
         def restart_in_child
           return if @stopped || @thread == Thread.current
 
           @next_poll ||= @clock.now
           @thread = spawn { serve }
+        rescue => e
+          @log.restart_failed(e)
+          enter_error unless @status == :error
         end
 
         # Safe to call before #start, more than once, and from a thread still blocked in #start.
@@ -257,8 +261,8 @@ module Satee
         # A host callback that raises must not stop the polling thread.
         def notify
           yield
-        rescue StandardError, ScriptError => e
-          @log.handler_failed(e.class)
+        rescue => e
+          @log.handler_failed(e)
         end
       end
     end

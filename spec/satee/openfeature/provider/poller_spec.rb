@@ -344,7 +344,7 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
     end
 
     context "when an event handler raises" do
-      let(:on_event) { ->(event, details) { events << [event, details] && raise(NotImplementedError, "handler failed") } }
+      let(:on_event) { ->(event, details) { events << [event, details] && raise(ArgumentError, "handler failed") } }
 
       it "keeps polling" do
         load_flags
@@ -557,27 +557,40 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
     end
 
     context "when an event handler raises" do
-      let(:on_event) { ->(_event, _details) { raise ArgumentError } }
+      let(:on_event) { ->(_event, _details) { raise ArgumentError, "no such flag: beta" } }
 
-      it "logs it at debug" do
+      it "logs it at warn, with the error's class and message" do
         load_flags
 
-        expect(logger.lines).to eq([[:debug, "A Satee provider event handler raised ArgumentError."]])
+        expect(logger.lines).to eq([[:warn, "A Satee provider event handler raised ArgumentError: no such flag: beta"]])
       end
     end
 
     context "when the logger raises" do
-      let(:logger) { Object.new.tap { |object| %i[debug info warn error].each { |level| object.define_singleton_method(level) { |_message| raise NotImplementedError, "logger failed" } } } }
+      let(:logger) { Object.new.tap { |object| %i[debug info warn error].each { |level| object.define_singleton_method(level) { |_message| raise ArgumentError, "logger failed" } } } }
 
-      it "keeps polling" do
+      it "keeps polling, and writes each line to standard error instead" do
         transport.serve_status(503)
-        start
-        clock.advance(5)
-        transport.serve_file(flag_file(42), etag: '"r42"')
-        clock.advance(5)
+        expect {
+          start
+          clock.advance(5)
+          transport.serve_file(flag_file(42), etag: '"r42"')
+          clock.advance(5)
+        }.to output(/ERROR: Satee flags did not load.*\n.*INFO: Satee flags are current again\./m).to_stderr
 
         expect(revisions).to eq([42])
       end
+    end
+  end
+
+  describe "#restart_in_child" do
+    it "reports ERROR and logs it when a forked child cannot start polling" do
+      load_flags
+      allow(Thread).to receive(:new).and_raise(ThreadError, "can't create Thread")
+      poller.restart_in_child
+
+      expect(events_since).to eq([["PROVIDER_ERROR", {error_code: "GENERAL"}]])
+      expect(logger.lines.last).to eq([:error, "Satee flags will not refresh in this forked process: polling could not restart (ThreadError: can't create Thread)."])
     end
   end
 

@@ -31,11 +31,17 @@ module Satee
 
         def poll_failed: (String reason) -> void
 
-        def handler_failed: (Class error_class) -> void
+        def handler_failed: (StandardError error) -> void
+
+        def restart_failed: (StandardError error) -> void
 
         private
 
-        def write: () { () -> untyped } -> void
+        def describe: (StandardError error) -> String
+
+        def write: (:debug | :info | :warn | :error level, String message) -> void
+
+        def fall_back: (:debug | :info | :warn | :error level, String message) -> void
       end
     end
   end

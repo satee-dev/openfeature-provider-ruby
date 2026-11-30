@@ -92,6 +92,7 @@ The provider never takes your app down. It keeps the last flags it loaded and ke
 | A poll fails after flags loaded                 | the flags last loaded            | `STALE` | warn, then info on recovery    |
 | Satee answers `404` or `403` for the key        | the flags last loaded, if any    | `ERROR` | error naming the key's last four characters, then info on recovery |
 | A poll after flags loaded brings a file the provider cannot use | the flags last loaded | `STALE` | warn |
+| A forked child cannot start polling             | the flags its parent held, if any | `ERROR` | error                          |
 
 - During startup a failed request is retried every second.
 - After a `404` or `403`, polling slows to once a minute, or to `poll_interval` if that is longer, until the key works
@@ -103,6 +104,14 @@ The provider never takes your app down. It keeps the last flags it loaded and ke
   code `PROVIDER_NOT_READY` while no flags are held, and `GENERAL` while held flags are served.
 
 Every other failed poll is logged at debug only.
+
+A `StandardError` from your own code does not stop polling either:
+
+- A `logger` that raises loses no line: the line goes to standard error instead, followed by the class of the
+  logger's error.
+- The OpenFeature SDK catches an error raised by a handler you add with `add_handler` and logs it to its own logger,
+  so set one, for example `OpenFeature::SDK.logger = Rails.logger`. Without it, the SDK drops the error. An error
+  that still reaches the provider while it emits an event is logged at warn with its class and message.
 
 ## Rails
 
