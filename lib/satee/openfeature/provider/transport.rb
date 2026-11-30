@@ -41,7 +41,6 @@ module Satee
           connection.max_retries = 0
           connection.ignore_eof = false
           connection.open_timeout = @timeout
-          connection.ssl_timeout = @timeout
           connection.read_timeout = @timeout
           connection.write_timeout = @timeout
           begin
