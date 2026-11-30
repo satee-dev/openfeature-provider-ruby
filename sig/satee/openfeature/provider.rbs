@@ -1,0 +1,7 @@
+module Satee
+  module OpenFeature
+    class Provider
+      VERSION: String
+    end
+  end
+end

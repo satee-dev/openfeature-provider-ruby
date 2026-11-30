@@ -1,0 +1,21 @@
+sources:
+  - type: git
+    name: ruby/gem_rbs_collection
+    remote: https://github.com/ruby/gem_rbs_collection.git
+    revision: main
+    repo_dir: gems
+
+path: .gem_rbs_collection
+
+gems:
+  - name: delegate
+  - name: forwardable
+  - name: singleton
+  - name: timeout
+  # Development tools, not used by lib.
+  - name: rspec
+    ignore: true
+  - name: standard
+    ignore: true
+  - name: steep
+    ignore: true

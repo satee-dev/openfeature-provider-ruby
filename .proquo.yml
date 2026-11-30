@@ -1,0 +1,4 @@
+failOn: red
+
+exclude:
+  - "rbs_collection.lock.yaml"
