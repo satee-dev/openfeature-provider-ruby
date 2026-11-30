@@ -113,7 +113,8 @@ failed poll. One anywhere else in polling reports `ERROR` until a poll succeeds.
 An exception that is not a `StandardError`, such as `LoadError` or `SystemStackError`, raised while the provider
 handles a response or calls your code ends polling for good. The provider reports `ERROR` and logs at error that its
 flags will no longer refresh, naming the exception's class. The exception still ends the thread, so Ruby reports it
-as usual. One raised while requesting ends only that request, which counts as a failed poll.
+as usual, but shutting the provider down or replacing it with another does not raise it a second time. One raised
+while requesting ends only that request, which counts as a failed poll.
 
 A `StandardError` from your own code does not stop polling either:
 

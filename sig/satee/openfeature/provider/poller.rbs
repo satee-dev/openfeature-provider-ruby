@@ -29,6 +29,7 @@ module Satee
         @request_id: Integer
         @mailbox: _Mailbox
         @thread: Thread?
+        @ended: Thread::Queue[untyped]?
         @stopped: bool
         @lock: Thread::Mutex
         @started: Thread::Queue[untyped]
@@ -47,7 +48,7 @@ module Satee
 
         private
 
-        def spawn: () { () -> void } -> Thread
+        def spawn: () { () -> void } -> [Thread, Thread::Queue[untyped]]
 
         def reporting_death: () { () -> void } -> void
 

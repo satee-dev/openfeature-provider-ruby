@@ -43,7 +43,7 @@ module Satee
             @started = started
             @startup_deadline = @clock.now + STARTUP_WAIT
             ForkRestart.track(self)
-            @thread = spawn { run(started) }
+            @thread, @ended = spawn { run(started) }
           end
           started.pop
         end
@@ -55,7 +55,10 @@ module Satee
           return if @stopped || @thread == Thread.current
 
           @next_poll ||= @clock.now
-          @thread = spawn { serve }
+          # If spawn fails, a stop must not wait on the parent's queue: its thread did not survive the fork, so
+          # nothing would close it.
+          @thread = @ended = nil
+          @thread, @ended = spawn { serve }
         rescue => e
           @log.restart_failed(e)
           enter_error unless @status == :error
@@ -63,24 +66,33 @@ module Satee
 
         # Safe to call before #start, more than once, and from a thread still blocked in #start.
         def stop
-          thread = @lock.synchronize do
+          thread, ended = @lock.synchronize do
             @stopped = true
             ForkRestart.untrack(self)
-            @thread
+            [@thread, @ended]
           end
           @mailbox.push(:stop)
-          thread.join if thread && thread != Thread.current
+          ended.pop if ended && thread != Thread.current
         end
 
         private
 
+        # Thread#join would raise again the exception that ended the thread, so stop waits for the queue to close
+        # instead.
         def spawn(&)
-          Thread.new { reporting_death(&) }.tap { |thread| thread.name = "satee-flags" }
+          ended = Thread::Queue.new
+          thread = Thread.new do
+            reporting_death(&)
+          ensure
+            ended.close
+          end
+          thread.name = "satee-flags"
+          [thread, ended]
         end
 
-        # An exception that ends polling is not rescued: it still ends the thread, reaches Ruby's thread report and
-        # anyone joining. The provider only stops claiming that its flags will refresh. Its message is not logged, as
-        # it may name the flag file URL.
+        # An exception that ends polling is not rescued: it still ends the thread and reaches Ruby's thread report.
+        # The provider only stops claiming that its flags will refresh. Its message is not logged, as it may name the
+        # flag file URL.
         def reporting_death
           yield
         ensure

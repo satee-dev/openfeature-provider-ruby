@@ -138,6 +138,17 @@ RSpec.describe Satee::OpenFeature::Provider, "in a forked child" do
     expect(report(child)).to eq("new-checkout" => true, "polling threads" => 1)
   end
 
+  it "shuts down in a child that could not start polling again" do
+    load_flags
+    allow(provider.instance_variable_get(:@poller)).to receive(:spawn).and_raise(ThreadError, "can't create Thread")
+    child = fork_child do
+      api.shutdown
+      {"status" => api.build_client.provider_status, "polling threads" => polling_threads}
+    end
+
+    expect(report(child)).to eq("status" => "NOT_READY", "polling threads" => 0)
+  end
+
   it "does not poll when the provider was shut down before the fork" do
     load_flags
     api.shutdown

@@ -174,6 +174,43 @@ RSpec.describe Satee::OpenFeature::Provider, "lifecycle" do
       expect(requests).to eq(['"r42"'])
     end
 
+    context "after an exception ended polling" do
+      around do |example|
+        reporting = Thread.report_on_exception
+        Thread.report_on_exception = false
+        example.run
+      ensure
+        Thread.report_on_exception = reporting
+      end
+
+      before do
+        transport.serve_file(flag_file(42), etag: '"r42"')
+        api.set_provider_and_wait(provider)
+        transport.break_with(LoadError.new)
+        expect { clock.advance(5) }.to raise_error(LoadError)
+        transport.serve_file(flag_file(43), etag: '"r43"')
+      end
+
+      it "does not raise it again" do
+        expect(status).to eq("ERROR")
+        expect { api.shutdown }.not_to raise_error
+      end
+
+      it "lets another provider replace it without raising it again" do
+        other = described_class.new(sdk_key: "satee_server_7Rq2mXv9KpL4nTz8WbY3cHd6", logger:, clock:, transport:)
+
+        expect { api.set_provider_and_wait(other) }.not_to raise_error
+        expect(status).to eq("READY")
+      end
+
+      it "lets the provider be set again once shut down" do
+        api.shutdown
+        api.set_provider_and_wait(provider)
+
+        expect(status).to eq("READY")
+      end
+    end
+
     it "leaves a provider set again holding no flags until it loads some" do
       transport.serve_file(flag_file(42), etag: '"r42"')
       api.set_provider_and_wait(provider)

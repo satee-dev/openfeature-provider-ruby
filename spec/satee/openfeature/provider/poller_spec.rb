@@ -660,8 +660,15 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
       expect { thread.join(5) }.to raise_error(NotImplementedError)
       expect(events_since).to eq([["PROVIDER_ERROR", {error_code: "GENERAL"}]])
       expect(logger.lines).to eq([[:error, "Satee polling stopped on NotImplementedError. Flags will not refresh in this process."]])
-      expect { poller.stop }.to raise_error(NotImplementedError)
-      @starter = nil
+    end
+
+    it "is not raised again by a stop" do
+      load_flags
+      transport.break_with(NotImplementedError.new)
+      poller.instance_variable_get(:@thread).report_on_exception = false
+      expect { clock.advance(5) }.to raise_error(NotImplementedError)
+
+      expect { poller.stop }.not_to raise_error
     end
 
     it "is not reported once polling was stopped" do
@@ -675,7 +682,6 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
       expect { thread.join(5) }.to raise_error(NotImplementedError)
       expect(logger.lines).to be_empty
       expect(events_since).to be_empty
-      @starter = nil
     end
   end
 
