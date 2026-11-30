@@ -20,7 +20,9 @@ module Satee
         class TimedOut < StandardError
         end
 
-        type result = Response | Failure
+        NETWORK_ERRORS: Array[singleton(StandardError)]
+
+        type result = Response | Failure | Provider::Defect
 
         @uri: URI::HTTP
         @user_agent: String
@@ -33,6 +35,8 @@ module Satee
         private
 
         def fetch: (Hash[String, String] headers) -> result
+
+        def url_parts: () -> Hash[String, String]
 
         def close: (Net::HTTP connection) -> void
       end

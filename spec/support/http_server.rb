@@ -45,6 +45,10 @@ class HttpServer
     @answers << :trickle_headers
   end
 
+  def answer_without_http
+    @answers << :not_http
+  end
+
   def trickle_body
     @answers << :trickle_body
   end
@@ -81,6 +85,7 @@ class HttpServer
   def respond(socket, answer)
     case answer
     in :hang then sleep
+    in :not_http then socket.write("SSH-2.0-OpenSSH_9.6\r\n\r\n")
     in :cut_off then socket.write("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{") && socket.close
     in :trickle_headers
       "HTTP/1.1 200 OK\r\nX-Padding: #{"a" * 50}".each_char { |char| socket.write(char) && sleep(0.2) }

@@ -33,6 +33,10 @@ module Satee
 
         def handler_failed: (StandardError error) -> void
 
+        def defect: (String during, Defect defect) -> void
+
+        def retry_after_ignored: (String value) -> void
+
         def restart_failed: (StandardError error) -> void
 
         private

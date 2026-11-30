@@ -1,0 +1,14 @@
+module Satee
+  module OpenFeature
+    class Provider
+      class Defect
+        attr_reader error_class: Class
+        attr_reader message: String
+
+        def self.new: (error_class: Class, message: String) -> Defect
+
+        def self.from: (Exception error, ?hiding: Hash[String, String]) -> Defect
+      end
+    end
+  end
+end

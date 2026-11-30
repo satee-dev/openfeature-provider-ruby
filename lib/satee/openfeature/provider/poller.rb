@@ -79,7 +79,7 @@ module Satee
         end
 
         def run(started)
-          request
+          recovering { request }
           serve
         ensure
           started.close
@@ -87,12 +87,31 @@ module Satee
 
         def serve
           loop do
-            case @mailbox.pop(next_deadline)
-            in nil then fire_due_timers
-            in [:response, id, result] then finish(result) if id == @request_id && @request_deadline
-            in :stop then break
-            end
+            message = @mailbox.pop(next_deadline)
+            break if message == :stop
+
+            recovering { handle(message) }
           end
+        end
+
+        def handle(message)
+          case message
+          in nil then fire_due_timers
+          in [:response, id, result] then finish(result) if id == @request_id && @request_deadline
+          end
+        end
+
+        # A defect in handling one message must not end polling, nor leave it waiting on a timer that never comes.
+        # The poller reports ERROR and polls again on schedule; any response still in flight is dropped.
+        def recovering
+          yield
+        rescue => e
+          @log.defect("polling", Defect.from(e))
+          @request_deadline = nil
+          @poll_after = @clock.now + @poll_interval
+          @next_poll = @startup_deadline ? @clock.now + STARTUP_RETRY : @poll_after
+          enter_error unless @status == :error
+          @started&.close unless @startup_deadline
         end
 
         def next_deadline
@@ -150,8 +169,14 @@ module Satee
           case value
           when /\A\d+\z/ then value.to_i
           when IMF_FIXDATE then Time.httpdate(value) - @clock.wall_now
+          else ignore_retry_after(value)
           end
         rescue ArgumentError
+          ignore_retry_after(value.to_s)
+        end
+
+        def ignore_retry_after(value)
+          @log.retry_after_ignored(value)
           nil
         end
 
@@ -167,10 +192,14 @@ module Satee
             fail_poll("HTTP #{status}")
           in Transport::Failure[error_class:]
             fail_poll(error_class.to_s)
+          in Defect => defect
+            @log.defect("requesting the flags", defect)
+            fail_poll
           in nil
             fail_poll("no response within #{REQUEST_TIMEOUT} s")
           in _
-            fail_poll("unexpected transport result")
+            @log.defect("requesting the flags", Defect.new(error_class: result.class, message: "not a transport result"))
+            fail_poll
           end
         end
 
@@ -184,7 +213,8 @@ module Satee
           begin
             @on_flags.call(flag_file)
           rescue => e
-            return fail_poll("the provider could not take the flags: #{e.class}")
+            @log.defect("taking the flags", Defect.from(e))
+            return fail_poll
           end
           @flag_file = flag_file
           @etag = etag

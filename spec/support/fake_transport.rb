@@ -36,6 +36,19 @@ class FakeTransport
     @answer = nil
   end
 
+  def report_defect(error)
+    @answer = ->(_etag) { Satee::OpenFeature::Provider::Defect.from(error) }
+  end
+
+  def answer_with(result)
+    @answer = ->(_etag) { result }
+  end
+
+  # Raises from #get itself, as a defect in the provider's own request code would.
+  def break_with(error)
+    @answer = ->(_etag) { raise error }
+  end
+
   # Answers the oldest held request, as a response that arrives late.
   def release_status(status)
     @held.shift.call(status_response(status))

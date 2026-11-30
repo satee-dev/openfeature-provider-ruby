@@ -44,6 +44,14 @@ module Satee
           write(:warn, "A Satee provider event handler raised #{describe(error)}")
         end
 
+        def defect(during, defect)
+          write(:error, "The Satee provider failed while #{during}, which is a defect in it: #{defect.error_class}: #{defect.message}. Please report it.")
+        end
+
+        def retry_after_ignored(value)
+          write(:debug, "Satee ignored a Retry-After that is neither seconds nor an HTTP date: #{value[0, 64].inspect}.")
+        end
+
         def restart_failed(error)
           write(:error, "Satee flags will not refresh in this forked process: polling could not restart (#{describe(error)}).")
         end

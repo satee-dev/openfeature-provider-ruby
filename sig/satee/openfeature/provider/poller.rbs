@@ -53,6 +53,10 @@ module Satee
 
         def serve: () -> void
 
+        def handle: (untyped message) -> void
+
+        def recovering: () { () -> void } -> void
+
         def next_deadline: () -> time?
 
         def fire_due_timers: () -> void
@@ -66,6 +70,8 @@ module Satee
         def delay: (outcome outcome, Integer | Float usual, (Integer | Float)? wait) -> (Integer | Float)
 
         def retry_wait: (Transport::result? result) -> (Integer | Float)?
+
+        def ignore_retry_after: (String value) -> nil
 
         def apply: (Transport::result? result) -> outcome
 

@@ -72,6 +72,36 @@ RSpec.describe Satee::OpenFeature::Provider::Transport do
     expect(server.next_request(timeout: 0.2)).to be_nil
   end
 
+  it "reports an answer that is not HTTP as a failure" do
+    server.answer_without_http
+    get
+
+    expect(result).to eq(described_class::Failure.new(error_class: Net::HTTPBadResponse))
+  end
+
+  it "reports a compressed body that does not decompress as a failure" do
+    server.answer(200, {"Content-Encoding" => "gzip"}, "not gzip")
+    get
+
+    expect(result).to have_attributes(class: described_class::Failure, error_class: be < Zlib::Error)
+  end
+
+  context "when fetching raises an error no network causes" do
+    before do
+      allow_any_instance_of(Net::HTTP).to receive(:request)
+        .and_raise(NoMethodError, "undefined method 'bytesize' for #{server.uri} and #{server.uri.path}")
+    end
+
+    it "reports it as a defect, without the URL or its path in the message" do
+      get
+
+      expect(result).to eq(Satee::OpenFeature::Provider::Defect.new(
+        error_class: NoMethodError,
+        message: "undefined method 'bytesize' for [flag file URL] and [flag file path]"
+      ))
+    end
+  end
+
   it "reports a request with no response within its timeout as a failure" do
     server.hang
     get

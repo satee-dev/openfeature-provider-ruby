@@ -103,7 +103,11 @@ The provider never takes your app down. It keeps the last flags it loaded and ke
 - The status changes emit `PROVIDER_READY`, `PROVIDER_STALE` and `PROVIDER_ERROR`. `PROVIDER_ERROR` carries the error
   code `PROVIDER_NOT_READY` while no flags are held, and `GENERAL` while held flags are served.
 
-Every other failed poll is logged at debug only.
+Every other failed poll is logged at debug only, and so is a `Retry-After` that is neither seconds nor an HTTP date.
+
+An error that no server or network causes, such as a `NoMethodError`, is a defect in the provider. It is logged at
+error with its class and message, and polling continues. A defect while requesting or taking the flags counts as a
+failed poll. One anywhere else in polling reports `ERROR` until a poll succeeds. Please report either.
 
 A `StandardError` from your own code does not stop polling either:
 

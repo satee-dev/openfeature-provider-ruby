@@ -544,15 +544,43 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
     end
 
     context "when the provider cannot take new flags" do
-      let(:on_flags) { ->(flag_file) { (flag_file.revision > 42) ? raise(ArgumentError) : revisions << flag_file.revision } }
+      let(:on_flags) { ->(flag_file) { (flag_file.revision > 42) ? raise(ArgumentError, "bad variant") : revisions << flag_file.revision } }
 
-      it "logs it at debug, not as a rejected file" do
+      it "logs it at error as a defect with its class and message, not as a rejected file" do
         load_flags
         transport.serve_file(flag_file(43), etag: '"r43"')
         clock.advance(5)
 
-        expect(logs).to eq([[:warn, "stale"]])
-        expect(logger.lines.first).to eq([:debug, "Satee flag poll failed: the provider could not take the flags: ArgumentError."])
+        expect(logger.lines).to eq([
+          [:error, "The Satee provider failed while taking the flags, which is a defect in it: ArgumentError: bad variant. Please report it."],
+          [:warn, "Satee flags could not be refreshed. Serving the flags last loaded."]
+        ])
+      end
+    end
+
+    context "when the transport answers with something it never should" do
+      it "logs it at error as a defect, and counts it as a failed poll" do
+        load_flags
+        transport.answer_with(:bogus)
+        clock.advance(5)
+
+        expect(logger.lines).to eq([
+          [:error, "The Satee provider failed while requesting the flags, which is a defect in it: Symbol: not a transport result. Please report it."],
+          [:warn, "Satee flags could not be refreshed. Serving the flags last loaded."]
+        ])
+      end
+    end
+
+    context "when the transport reports a defect" do
+      it "logs it at error with its class and message, and counts it as a failed poll" do
+        load_flags
+        transport.report_defect(NoMethodError.new("undefined method 'bytesize' for nil"))
+        clock.advance(5)
+
+        expect(logger.lines).to eq([
+          [:error, "The Satee provider failed while requesting the flags, which is a defect in it: NoMethodError: undefined method 'bytesize' for nil. Please report it."],
+          [:warn, "Satee flags could not be refreshed. Serving the flags last loaded."]
+        ])
       end
     end
 
@@ -580,6 +608,44 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
 
         expect(revisions).to eq([42])
       end
+    end
+  end
+
+  describe "a defect while polling" do
+    let(:defect) { "The Satee provider failed while polling, which is a defect in it: NoMethodError: undefined method 'call' for nil. Please report it." }
+
+    it "logs it at error, reports ERROR, and keeps polling on schedule until a poll succeeds" do
+      load_flags
+      transport.break_with(NoMethodError.new("undefined method 'call' for nil"))
+      clock.advance(5)
+
+      expect(events_since).to eq([["PROVIDER_ERROR", {error_code: "GENERAL"}]])
+      expect(logger.lines).to eq([[:error, defect]])
+
+      transport.serve_file(flag_file(43), etag: '"r43"')
+      clock.advance(5)
+
+      expect(requests).to eq(['"r42"', '"r42"'])
+      expect(events_since).to eq([["PROVIDER_READY", {}]])
+      expect(revisions).to eq([42, 43])
+    end
+
+    it "retries every second during startup, and still ends startup on time" do
+      transport.break_with(NoMethodError.new("undefined method 'call' for nil"))
+      start
+
+      expect(events_since).to eq([["PROVIDER_ERROR", {error_code: "PROVIDER_NOT_READY"}]])
+      clock.advance(1)
+      expect(requests).to eq([nil, nil])
+      clock.advance(4)
+      expect(released?).to be(true)
+      expect(logger.lines.uniq).to eq([[:error, defect]])
+
+      requests
+      transport.serve_file(flag_file(42), etag: '"r42"')
+      clock.advance(5)
+      expect(requests).to eq([nil])
+      expect(events_since.last).to eq(["PROVIDER_READY", {}])
     end
   end
 
@@ -656,6 +722,14 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
       it "keeps the poll interval when a 429 asks for #{value.inspect}" do
         poll_with(429, value)
         next_request_after(5)
+      end
+    end
+
+    ["soon", "Mon, 30 Nov 2026 25:00:00 GMT"].each do |value|
+      it "logs at debug that it ignored #{value.inspect}" do
+        poll_with(429, value)
+
+        expect(logger.lines.first).to eq([:debug, "Satee ignored a Retry-After that is neither seconds nor an HTTP date: #{value.inspect}."])
       end
     end
 
