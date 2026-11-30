@@ -1,8 +1,5 @@
 module Satee
   module OpenFeature
-    class ConfigurationError < ArgumentError
-    end
-
     class SdkKey
       PREFIX: String
       BROWSER_PREFIX: String

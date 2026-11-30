@@ -1,0 +1,11 @@
+module Satee
+  module OpenFeature
+    class Provider
+      class Loaded < Data
+        attr_reader changed: Array[String]
+
+        def self.new: (changed: Array[String]) -> instance
+      end
+    end
+  end
+end

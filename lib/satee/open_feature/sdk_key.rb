@@ -4,8 +4,6 @@ require "digest"
 
 module Satee
   module OpenFeature
-    class ConfigurationError < ArgumentError; end
-
     # @api private
     class SdkKey
       PREFIX = "satee_server_"

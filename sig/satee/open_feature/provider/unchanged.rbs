@@ -1,0 +1,9 @@
+module Satee
+  module OpenFeature
+    class Provider
+      class Unchanged < Data
+        def self.new: () -> instance
+      end
+    end
+  end
+end

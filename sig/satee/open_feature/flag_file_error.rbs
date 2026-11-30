@@ -1,0 +1,6 @@
+module Satee
+  module OpenFeature
+    class FlagFileError < Error
+    end
+  end
+end

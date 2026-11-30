@@ -1,0 +1,8 @@
+module Satee
+  module OpenFeature
+    class Fetcher
+      class RequestTimeout < Timeout::Error
+      end
+    end
+  end
+end

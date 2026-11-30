@@ -1,0 +1,15 @@
+module Satee
+  module OpenFeature
+    class FlagSet < Data
+      type flag = Hash[String, untyped]
+
+      attr_reader revision: Integer
+      attr_reader metadata: Hash[String, untyped]
+      attr_reader flags: Hash[String, flag]
+
+      def self.new: (revision: Integer, metadata: Hash[String, untyped], flags: Hash[String, flag]) -> instance
+      def metadata_of: (String key) -> Hash[String, untyped]
+      def changed_keys: (FlagSet other) -> Array[String]
+    end
+  end
+end

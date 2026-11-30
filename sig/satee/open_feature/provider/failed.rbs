@@ -1,0 +1,12 @@
+module Satee
+  module OpenFeature
+    class Provider
+      class Failed < Data
+        attr_reader reason: String
+        attr_reader ignored_file: bool
+
+        def self.new: (reason: String, ignored_file: bool) -> instance
+      end
+    end
+  end
+end

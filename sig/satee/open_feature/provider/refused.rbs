@@ -1,0 +1,11 @@
+module Satee
+  module OpenFeature
+    class Provider
+      class Refused < Data
+        attr_reader status: Integer
+
+        def self.new: (status: Integer) -> instance
+      end
+    end
+  end
+end

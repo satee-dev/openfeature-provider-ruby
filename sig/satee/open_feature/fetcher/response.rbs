@@ -1,0 +1,13 @@
+module Satee
+  module OpenFeature
+    class Fetcher
+      class Response < Data
+        attr_reader status: Integer
+        attr_reader etag: String?
+        attr_reader body: String?
+
+        def self.new: (status: Integer, etag: String?, body: String?) -> instance
+      end
+    end
+  end
+end

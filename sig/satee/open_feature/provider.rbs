@@ -48,56 +48,7 @@ module Satee
       LIVE: untyped
       LIVE_LOCK: Thread::Mutex
 
-      class Loaded < Data
-        attr_reader changed: Array[String]
-
-        def self.new: (changed: Array[String]) -> instance
-      end
-
-      class Unchanged < Data
-        def self.new: () -> instance
-      end
-
-      class Refused < Data
-        attr_reader status: Integer
-
-        def self.new: (status: Integer) -> instance
-      end
-
-      class Failed < Data
-        attr_reader reason: String
-        attr_reader ignored_file: bool
-
-        def self.new: (reason: String, ignored_file: bool) -> instance
-      end
-
       type result = Loaded | Unchanged | Refused | Failed
-
-      class Episode < Data
-        attr_reader kind: :error | :stale
-        attr_reader message: String
-
-        def self.new: (kind: :error | :stale, message: String) -> instance
-      end
-
-      class Run
-        @settled: bool
-
-        attr_reader wakeup: Thread::Queue[nil]
-
-        def initialize: () -> void
-        def stop: () -> void
-        def stopped?: () -> bool
-        def settled!: () -> void
-        def settled?: () -> bool
-      end
-
-      class StderrLogger
-        def debug: (*untyped) -> nil
-        def info: (*untyped) -> nil
-        def warn: (String message) -> Integer
-        def error: (String message) -> Integer
-      end
 
       @hint: String
       @fetcher: Fetcher

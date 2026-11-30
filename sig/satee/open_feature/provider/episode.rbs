@@ -1,0 +1,12 @@
+module Satee
+  module OpenFeature
+    class Provider
+      class Episode < Data
+        attr_reader kind: :error | :stale
+        attr_reader message: String
+
+        def self.new: (kind: :error | :stale, message: String) -> instance
+      end
+    end
+  end
+end

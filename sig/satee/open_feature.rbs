@@ -1,6 +1,4 @@
 module Satee
   module OpenFeature
-    class Error < StandardError
-    end
   end
 end

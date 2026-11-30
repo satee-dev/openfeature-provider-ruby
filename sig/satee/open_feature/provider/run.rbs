@@ -1,0 +1,17 @@
+module Satee
+  module OpenFeature
+    class Provider
+      class Run
+        @settled: bool
+
+        attr_reader wakeup: Thread::Queue[nil]
+
+        def initialize: () -> void
+        def stop: () -> void
+        def stopped?: () -> bool
+        def settled!: () -> void
+        def settled?: () -> bool
+      end
+    end
+  end
+end

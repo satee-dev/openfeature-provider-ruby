@@ -13,48 +13,12 @@ module Satee
       TIMING = {min_poll: 1, startup: 5, startup_retry: 1, stale_after: 60, refused_poll: 60}.freeze
       REFUSED_MESSAGE = "Request refused (403). Check SATEE_SDK_KEY and the base URL."
 
-      Loaded = Data.define(:changed)
-      Unchanged = Data.define
-      Refused = Data.define(:status)
-      Failed = Data.define(:reason, :ignored_file)
-      Episode = Data.define(:kind, :message)
-
-      # One start of polling. A stopped run never polls or reports again, so a restart cannot leave two loops.
-      class Run
-        attr_reader :wakeup
-
-        def initialize
-          @wakeup = Thread::Queue.new
-          @settled = false
-        end
-
-        def stop = @wakeup.close
-
-        def stopped? = @wakeup.closed?
-
-        def settled! = @settled = true
-
-        def settled? = @settled
-      end
-
-      # Prints what an operator must see; debug and info stay quiet unless a logger is given.
-      class StderrLogger
-        def debug(*) = nil
-
-        def info(*) = nil
-
-        def warn(message) = $stderr.write("#{message}\n")
-
-        def error(message) = $stderr.write("#{message}\n")
-      end
-
       LIVE = ObjectSpace::WeakMap.new
       # Guards writers only: the fork child reads LIVE without it, since a lock a parent thread held at the fork stays
       # held in the child.
       LIVE_LOCK = Mutex.new
 
-      private_constant :REQUEST_TIMEOUT, :SHUTDOWN_GRACE, :TIMING, :REFUSED_MESSAGE, :Run,
-        :StderrLogger, :Loaded, :Unchanged, :Refused, :Failed, :Episode, :LIVE, :LIVE_LOCK
+      private_constant :REQUEST_TIMEOUT, :SHUTDOWN_GRACE, :TIMING, :REFUSED_MESSAGE, :LIVE, :LIVE_LOCK
 
       # @api private
       # Threads do not survive a fork, so a child gets its own poller for every provider the parent was running.

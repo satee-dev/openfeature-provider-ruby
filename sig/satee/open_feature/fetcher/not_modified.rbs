@@ -1,0 +1,9 @@
+module Satee
+  module OpenFeature
+    class Fetcher
+      class NotModified < Data
+        def self.new: () -> instance
+      end
+    end
+  end
+end

@@ -13,14 +13,6 @@ module Satee
       # The name the timeout gem gives its watcher thread, which is not part of its API.
       TIMEOUT_THREAD = "Timeout stdlib thread"
 
-      class RequestTimeout < Timeout::Error; end
-
-      # The flag file the held ETag already names: a 304, or a 200 that carries that ETag.
-      NotModified = Data.define
-
-      # body is nil for any status but 200.
-      Response = Data.define(:status, :etag, :body)
-
       def initialize(base_url:, path:)
         @url = "#{base_url.sub(%r{/+\z}, "")}#{path}"
       end

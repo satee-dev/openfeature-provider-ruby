@@ -1,0 +1,12 @@
+module Satee
+  module OpenFeature
+    class Provider
+      class StderrLogger
+        def debug: (*untyped) -> nil
+        def info: (*untyped) -> nil
+        def warn: (String message) -> Integer
+        def error: (String message) -> Integer
+      end
+    end
+  end
+end

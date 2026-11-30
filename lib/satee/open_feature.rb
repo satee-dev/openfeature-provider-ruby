@@ -2,16 +2,24 @@
 
 require "open_feature/sdk"
 
-module Satee
-  module OpenFeature
-    class Error < StandardError; end
-  end
-end
-
 require_relative "open_feature/version"
+require_relative "open_feature/error"
+require_relative "open_feature/configuration_error"
+require_relative "open_feature/flag_file_error"
 require_relative "open_feature/sdk_key"
+require_relative "open_feature/flag_set"
 require_relative "open_feature/flag_file"
 require_relative "open_feature/static_evaluator"
 require_relative "open_feature/fetcher"
+require_relative "open_feature/fetcher/request_timeout"
+require_relative "open_feature/fetcher/not_modified"
+require_relative "open_feature/fetcher/response"
 require_relative "open_feature/provider"
+require_relative "open_feature/provider/loaded"
+require_relative "open_feature/provider/unchanged"
+require_relative "open_feature/provider/refused"
+require_relative "open_feature/provider/failed"
+require_relative "open_feature/provider/episode"
+require_relative "open_feature/provider/run"
+require_relative "open_feature/provider/stderr_logger"
 require_relative "open_feature/fork_hook"
