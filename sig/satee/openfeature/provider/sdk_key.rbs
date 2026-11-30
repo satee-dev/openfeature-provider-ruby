@@ -1,0 +1,24 @@
+module Satee
+  module OpenFeature
+    class Provider
+      class SdkKey
+        SERVER_PREFIX: String
+        CLIENT_PREFIX: String
+        BODY: Regexp
+        PATH_LABEL: String
+
+        def initialize: (String? value) -> void
+
+        def path_id: () -> String
+
+        def inspect: () -> String
+
+        def to_s: () -> String
+
+        private
+
+        def validated_body: (String? value) -> String
+      end
+    end
+  end
+end
