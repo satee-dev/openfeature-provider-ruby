@@ -127,4 +127,28 @@ RSpec.describe Satee::OpenFeature::Provider::FlagFile do
       refuse(JSON.generate(with_flag(change.call(flag))), reason)
     end
   end
+
+  describe "#changed_keys" do
+    def file(flags)
+      parse("metadata" => {"revision" => 1}, "flags" => flags.transform_values { |(state, variant)|
+        {"state" => state, "variants" => {"on" => true, "off" => false}, "defaultVariant" => variant}
+      })
+    end
+
+    let(:previous) do
+      file("same" => %w[ENABLED on], "flipped" => %w[ENABLED on], "disabled" => %w[ENABLED on],
+        "quiet" => %w[DISABLED on], "removed" => %w[ENABLED on])
+    end
+
+    it "lists keys added, removed, whose state changed, or enabled in both with another variant" do
+      current = file("same" => %w[ENABLED on], "flipped" => %w[ENABLED off], "disabled" => %w[DISABLED on],
+        "quiet" => %w[DISABLED off], "added" => %w[DISABLED off])
+
+      expect(current.changed_keys(previous)).to contain_exactly("flipped", "disabled", "removed", "added")
+    end
+
+    it "lists nothing for the same flags" do
+      expect(previous.changed_keys(previous)).to be_empty
+    end
+  end
 end

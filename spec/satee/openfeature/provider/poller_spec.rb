@@ -27,10 +27,10 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
     raise "start never returned" unless @starter.join(5)
   end
 
-  def flag_file(revision)
+  def flag_file(revision, flags = {"new-checkout" => "on"})
     JSON.generate(
       "metadata" => {"revision" => revision},
-      "flags" => {"new-checkout" => {"state" => "ENABLED", "variants" => {"on" => true, "off" => false}, "defaultVariant" => "on"}}
+      "flags" => flags.transform_values { |variant| {"state" => "ENABLED", "variants" => {"on" => true, "off" => false}, "defaultVariant" => variant} }
     )
   end
 
@@ -172,6 +172,25 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
 
       expect(revisions).to eq([42, 43])
       expect(requests).to eq(['"r42"', '"r43"'])
+    end
+
+    it "reports the keys a newer file changes" do
+      load_flags
+      transport.serve_file(flag_file(43, "new-checkout" => "off", "beta-banner" => "on"), etag: '"r43"')
+      clock.advance(5)
+
+      expect(events).to match([["PROVIDER_CONFIGURATION_CHANGED", {flags_changed: contain_exactly("new-checkout", "beta-banner")}]])
+    end
+
+    it "reports both recovery and changed keys when a stale poller gets a changed file" do
+      load_flags
+      transport.serve_status(500)
+      clock.advance(5)
+      events.clear
+
+      transport.serve_file(flag_file(43, "new-checkout" => "off"), etag: '"r43"')
+      clock.advance(5)
+      expect(events).to contain_exactly(["PROVIDER_READY", {}], ["PROVIDER_CONFIGURATION_CHANGED", {flags_changed: ["new-checkout"]}])
     end
 
     it "turns stale on the first failed poll, and ready again on the next success" do
@@ -326,10 +345,12 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
 
       it "keeps polling" do
         load_flags
-        transport.serve_file(flag_file(43), etag: '"r43"')
+        transport.serve_file(flag_file(43, "new-checkout" => "off"), etag: '"r43"')
+        clock.advance(5)
+        transport.serve_file(flag_file(44), etag: '"r44"')
         clock.advance(5)
 
-        expect(revisions).to eq([42, 43])
+        expect(revisions).to eq([42, 43, 44])
       end
     end
 

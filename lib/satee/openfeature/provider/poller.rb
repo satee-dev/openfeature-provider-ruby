@@ -157,7 +157,12 @@ module Satee
           end
           @flag_file = flag_file
           @etag = etag
-          succeed
+          outcome = succeed
+          changed = held && flag_file.changed_keys(held)
+          if changed&.any?
+            notify { @on_event.call(::OpenFeature::SDK::ProviderEvent::PROVIDER_CONFIGURATION_CHANGED, {flags_changed: changed}) }
+          end
+          outcome
         end
 
         def succeed

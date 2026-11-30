@@ -19,7 +19,7 @@ module Satee
         @clock: _Clock
         @poll_interval: Integer | Float
         @on_flags: ^(FlagFile) -> void
-        @on_event: ^(String, Hash[Symbol, String]) -> void
+        @on_event: ^(String, Hash[Symbol, untyped]) -> void
         @status: :not_ready | :ready | :stale | :error
         @flag_file: FlagFile?
         @etag: String?
@@ -34,7 +34,7 @@ module Satee
         @next_poll: time?
         @poll_after: time?
 
-        def initialize: (transport: _Transport, clock: _Clock, poll_interval: Integer | Float, on_flags: ^(FlagFile) -> void, on_event: ^(String, Hash[Symbol, String]) -> void) -> void
+        def initialize: (transport: _Transport, clock: _Clock, poll_interval: Integer | Float, on_flags: ^(FlagFile) -> void, on_event: ^(String, Hash[Symbol, untyped]) -> void) -> void
 
         def start: () -> void
 

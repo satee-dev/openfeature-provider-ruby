@@ -22,10 +22,10 @@ RSpec.describe Satee::OpenFeature::Provider, "lifecycle" do
 
   after { api.shutdown }
 
-  def flag_file(revision)
+  def flag_file(revision, variant = "on")
     JSON.generate(
       "metadata" => {"revision" => revision},
-      "flags" => {"new-checkout" => {"state" => "ENABLED", "variants" => {"on" => true, "off" => false}, "defaultVariant" => "on"}}
+      "flags" => {"new-checkout" => {"state" => "ENABLED", "variants" => {"on" => true, "off" => false}, "defaultVariant" => variant}}
     )
   end
 
@@ -70,6 +70,17 @@ RSpec.describe Satee::OpenFeature::Provider, "lifecycle" do
     expect { setter.value }.not_to raise_error
     expect(status).to eq("ERROR")
     expect(events).to eq([["PROVIDER_ERROR", "PROVIDER_NOT_READY"]])
+  end
+
+  it "tells the host which keys a newer file changed" do
+    changed = []
+    api.add_handler("PROVIDER_CONFIGURATION_CHANGED", ->(details) { changed << details[:flags_changed] })
+    transport.serve_file(flag_file(42), etag: '"r42"')
+    api.set_provider_and_wait(provider)
+
+    transport.serve_file(flag_file(43, "off"), etag: '"r43"')
+    clock.advance(5)
+    expect(changed).to eq([["new-checkout"]])
   end
 
   it "polls every five seconds by default" do

@@ -60,6 +60,16 @@ module Satee
           @flags = flags.freeze
           freeze
         end
+
+        # Keys added or removed, whose state changed, or that are enabled in both files with another variant. A
+        # disabled flag serves the caller's default, so its variant changing changes nothing.
+        def changed_keys(previous)
+          (flags.keys | previous.flags.keys).select do |key|
+            now = flags[key]
+            before = previous.flags[key]
+            now.nil? || before.nil? || now.enabled != before.enabled || (now.enabled && now.variant != before.variant)
+          end
+        end
       end
     end
   end

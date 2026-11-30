@@ -11,6 +11,8 @@ module Satee
 
         def self.parse: (String json) -> FlagFile
 
+        def changed_keys: (FlagFile previous) -> Array[String]
+
         private
 
         def self.parse_flag: (String key, untyped definition) -> Flag
