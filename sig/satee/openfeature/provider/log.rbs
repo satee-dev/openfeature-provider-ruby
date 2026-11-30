@@ -27,6 +27,12 @@ module Satee
 
         def recovered: () -> void
 
+        def file_rejected: (String reason) -> void
+
+        def poll_failed: (String reason) -> void
+
+        def handler_failed: (Class error_class) -> void
+
         private
 
         def write: () { () -> untyped } -> void

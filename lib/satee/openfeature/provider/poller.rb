@@ -24,6 +24,7 @@ module Satee
           @log = log
           @status = :not_ready
           @error_reason = nil
+          @rejected_etags = Set.new
           @flag_file = nil
           @etag = nil
           @request_id = 0
@@ -136,26 +137,33 @@ module Satee
         def apply(result)
           case result
           in Transport::Response[status: 200, body:, etag:]
-            accept(FlagFile.parse(body), etag)
+            accept(body, etag)
           in Transport::Response[status: 304] if @flag_file
             succeed
           in Transport::Response[status: 404 | 403 => code]
             refuse(code)
-          else
-            fail_poll
+          in Transport::Response[status:]
+            fail_poll("HTTP #{status}")
+          in Transport::Failure[error_class:]
+            fail_poll(error_class.to_s)
+          in nil
+            fail_poll("no response within #{REQUEST_TIMEOUT} s")
+          in _
+            fail_poll("unexpected transport result")
           end
-        rescue InvalidFlagFile
-          fail_poll
         end
 
-        def accept(flag_file, etag)
+        def accept(body, etag)
+          flag_file = FlagFile.parse(body)
           held = @flag_file
-          return fail_poll if held && flag_file.revision < held.revision
+          if held && flag_file.revision < held.revision
+            return reject(etag, "revision #{flag_file.revision} is lower than the held revision #{held.revision}")
+          end
 
           begin
             @on_flags.call(flag_file)
-          rescue
-            return fail_poll
+          rescue => e
+            return fail_poll("the provider could not take the flags: #{e.class}")
           end
           @flag_file = flag_file
           @etag = etag
@@ -165,9 +173,23 @@ module Satee
             notify { @on_event.call(::OpenFeature::SDK::ProviderEvent::PROVIDER_CONFIGURATION_CHANGED, {flags_changed: changed}) }
           end
           outcome
+        rescue InvalidFlagFile => e
+          reject(etag, e.message)
+        end
+
+        # A file served again under an ETag already rejected since the last success is not logged as rejected again.
+        def reject(etag, reason)
+          if etag && @rejected_etags.include?(etag)
+            @log.poll_failed("the same file was rejected again: #{reason}")
+          else
+            @log.file_rejected(reason)
+            @rejected_etags << etag if etag
+          end
+          fail_poll
         end
 
         def succeed
+          @rejected_etags.clear
           unless @status == :ready
             @log.recovered unless @status == :not_ready
             @error_reason = nil
@@ -176,7 +198,8 @@ module Satee
           :success
         end
 
-        def fail_poll
+        def fail_poll(reason = nil)
+          @log.poll_failed(reason) if reason
           if @status == :ready
             @log.stale
             change_status(:stale, ::OpenFeature::SDK::ProviderEvent::PROVIDER_STALE)
@@ -217,8 +240,8 @@ module Satee
         # A host callback that raises must not stop the polling thread.
         def notify
           yield
-        rescue
-          nil
+        rescue StandardError, ScriptError => e
+          @log.handler_failed(e.class)
         end
       end
     end

@@ -344,7 +344,7 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
     end
 
     context "when an event handler raises" do
-      let(:on_event) { ->(event, details) { events << [event, details] && raise("handler failed") } }
+      let(:on_event) { ->(event, details) { events << [event, details] && raise(NotImplementedError, "handler failed") } }
 
       it "keeps polling" do
         load_flags
@@ -474,6 +474,96 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
       transport.serve_status(403)
       clock.advance(5)
       expect(logs).to eq([[:error, "request-refused"]])
+    end
+
+    it "logs file-rejected once for each ETag rejected since the last success, whatever fails in between" do
+      load_flags
+      transport.serve_file("{", etag: '"broken"')
+      clock.advance(5)
+      expect(logs).to eq([[:warn, "file-rejected"], [:warn, "stale"]])
+      clock.advance(5)
+      expect(logs).to be_empty
+
+      transport.serve_file(flag_file(41), etag: '"r41"')
+      clock.advance(5)
+      expect(logs).to eq([[:warn, "file-rejected"]])
+
+      transport.serve_file("{", etag: '"broken"')
+      clock.advance(5)
+      expect(logs).to be_empty
+
+      transport.serve_status(404)
+      clock.advance(5)
+      expect(logs).to eq([[:error, "key-not-found"]])
+      transport.serve_file("{", etag: '"broken"')
+      clock.advance(60)
+      expect(logs).to be_empty
+    end
+
+    {"a 304 for the held file" => -> { transport.serve_file(flag_file(42), etag: '"r42"') },
+     "a new file" => -> { transport.serve_file(flag_file(43), etag: '"r43"') }}.each do |success, serve_success|
+      it "logs file-rejected again for the same ETag after #{success}" do
+        load_flags
+        transport.serve_file("{", etag: '"broken"')
+        clock.advance(5)
+        instance_exec(&serve_success)
+        clock.advance(5)
+        expect(logs).to eq([[:warn, "file-rejected"], [:warn, "stale"], [:info, "recovered"]])
+
+        transport.serve_file("{", etag: '"broken"')
+        clock.advance(5)
+        expect(logs).to eq([[:warn, "file-rejected"], [:warn, "stale"]])
+      end
+    end
+
+    it "logs file-rejected once for a file rejected on every try during startup" do
+      transport.serve_file("[]", etag: '"broken"')
+      start
+      clock.advance(5)
+
+      expect(transport.etags.size).to be > 1
+      expect(logs).to eq([[:warn, "file-rejected"], [:error, "not-ready"]])
+    end
+
+    it "logs other failed polls only at debug, saying what failed" do
+      load_flags
+      transport.serve_status(500)
+      clock.advance(5)
+      transport.fail_with(Errno::ECONNREFUSED)
+      clock.advance(5)
+      transport.hang
+      clock.advance(10)
+
+      expect(logs).to eq([[:warn, "stale"]])
+      expect(logger.lines.map(&:last)).to eq([
+        "Satee flag poll failed: HTTP 500.",
+        "Satee flags could not be refreshed. Serving the flags last loaded.",
+        "Satee flag poll failed: Errno::ECONNREFUSED.",
+        "Satee flag poll failed: no response within 5 s."
+      ])
+    end
+
+    context "when the provider cannot take new flags" do
+      let(:on_flags) { ->(flag_file) { (flag_file.revision > 42) ? raise(ArgumentError) : revisions << flag_file.revision } }
+
+      it "logs it at debug, not as a rejected file" do
+        load_flags
+        transport.serve_file(flag_file(43), etag: '"r43"')
+        clock.advance(5)
+
+        expect(logs).to eq([[:warn, "stale"]])
+        expect(logger.lines.first).to eq([:debug, "Satee flag poll failed: the provider could not take the flags: ArgumentError."])
+      end
+    end
+
+    context "when an event handler raises" do
+      let(:on_event) { ->(_event, _details) { raise ArgumentError } }
+
+      it "logs it at debug" do
+        load_flags
+
+        expect(logger.lines).to eq([[:debug, "A Satee provider event handler raised ArgumentError."]])
+      end
     end
 
     context "when the logger raises" do

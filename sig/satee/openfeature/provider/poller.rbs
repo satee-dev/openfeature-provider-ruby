@@ -22,6 +22,7 @@ module Satee
         @on_event: ^(String, Hash[Symbol, untyped]) -> void
         @log: Log
         @error_reason: Integer?
+        @rejected_etags: Set[String]
         @status: :not_ready | :ready | :stale | :error
         @flag_file: FlagFile?
         @etag: String?
@@ -62,11 +63,13 @@ module Satee
 
         def apply: (Transport::result? result) -> outcome
 
-        def accept: (FlagFile flag_file, String? etag) -> outcome
+        def accept: (String body, String? etag) -> outcome
+
+        def reject: (String? etag, String reason) -> outcome
 
         def succeed: () -> outcome
 
-        def fail_poll: () -> outcome
+        def fail_poll: (?String? reason) -> outcome
 
         def refuse: (Integer code) -> outcome
 

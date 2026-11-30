@@ -7,7 +7,8 @@ class RecordingLogger
     /\ASatee found no flags for the SDK key ending in / => "key-not-found",
     /\ASatee refused the flag request for the SDK key ending in / => "request-refused",
     /\ASatee flags could not be refreshed\./ => "stale",
-    /\ASatee flags are current again\./ => "recovered"
+    /\ASatee flags are current again\./ => "recovered",
+    /\ASatee sent a flag file this provider cannot use: / => "file-rejected"
   }.freeze
 
   attr_reader :lines

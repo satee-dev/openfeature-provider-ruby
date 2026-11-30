@@ -31,6 +31,18 @@ module Satee
           write { @logger.info("Satee flags are current again.") }
         end
 
+        def file_rejected(reason)
+          write { @logger.warn("Satee sent a flag file this provider cannot use: #{reason}. Keeping the current flags.") }
+        end
+
+        def poll_failed(reason)
+          write { @logger.debug("Satee flag poll failed: #{reason}.") }
+        end
+
+        def handler_failed(error_class)
+          write { @logger.debug("A Satee provider event handler raised #{error_class}.") }
+        end
+
         private
 
         def write
