@@ -449,6 +449,13 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
   end
 
   describe "#stop" do
+    it "is safe before start, and keeps a later start from polling" do
+      poller.stop
+      poller.start
+
+      expect(requests).to be_empty
+    end
+
     it "releases a start still waiting on startup" do
       transport.hang
       start

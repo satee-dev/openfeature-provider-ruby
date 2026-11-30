@@ -1,8 +1,17 @@
 module Satee
   module OpenFeature
     class Provider
+      include ::OpenFeature::SDK::Provider::EventEmitter
+
+      interface _TransportFactory
+        def new: (URI::HTTP uri, user_agent: String) -> _Transport
+      end
+
       VERSION: String
       NAME: String
+      HOST: String
+      DEFAULT_POLL_INTERVAL: Integer
+      MIN_POLL_INTERVAL: Integer
 
       ResolutionDetails: singleton(::OpenFeature::SDK::Provider::ResolutionDetails)
       ErrorCode: singleton(::OpenFeature::SDK::Provider::ErrorCode)
@@ -10,10 +19,21 @@ module Satee
 
       @sdk_key: SdkKey
       @flag_file: FlagFile?
+      @poll_interval: Integer | Float
+      @clock: _Clock
+      @transport: _TransportFactory
+      @poller: Poller?
+      @lock: Thread::Mutex
 
       attr_reader metadata: ::OpenFeature::SDK::Provider::ProviderMetadata
 
-      def initialize: (?sdk_key: String?) -> void
+      def initialize: (?sdk_key: String?, ?poll_interval: Integer | Float, ?clock: _Clock, ?transport: _TransportFactory) -> void
+
+      def init: (?::OpenFeature::SDK::EvaluationContext? _evaluation_context) -> void
+
+      def shutdown: () -> void
+
+      def emits_lifecycle_events?: () -> true
 
       def fetch_boolean_value: (flag_key: String, default_value: bool, ?evaluation_context: ::OpenFeature::SDK::EvaluationContext?) -> ::OpenFeature::SDK::Provider::ResolutionDetails
       def fetch_string_value: (flag_key: String, default_value: String, ?evaluation_context: ::OpenFeature::SDK::EvaluationContext?) -> ::OpenFeature::SDK::Provider::ResolutionDetails
@@ -23,6 +43,8 @@ module Satee
       def fetch_object_value: (flag_key: String, default_value: Array[untyped] | Hash[untyped, untyped], ?evaluation_context: ::OpenFeature::SDK::EvaluationContext?) -> ::OpenFeature::SDK::Provider::ResolutionDetails
 
       private
+
+      def build_poller: () -> Poller
 
       def replace_flags: (FlagFile flag_file) -> void
 

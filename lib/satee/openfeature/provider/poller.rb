@@ -25,20 +25,33 @@ module Satee
           @flag_file = nil
           @etag = nil
           @request_id = 0
+          @mailbox = clock.mailbox
+          @stopped = false
+          @lock = Mutex.new
         end
 
-        # Blocks until startup ends: a file is accepted, the key is refused, or the startup wait runs out.
+        # Blocks until startup ends: a file is accepted, the key is refused, or the startup wait runs out. Does
+        # nothing once stopped.
         def start
-          @mailbox = @clock.mailbox
           started = Thread::Queue.new
-          @thread = Thread.new { run(started) }
-          @thread.name = "satee-flags"
+          @lock.synchronize do
+            return if @stopped
+
+            thread = Thread.new { run(started) }
+            thread.name = "satee-flags"
+            @thread = thread
+          end
           started.pop
         end
 
+        # Safe to call before #start, more than once, and from a thread still blocked in #start.
         def stop
+          thread = @lock.synchronize do
+            @stopped = true
+            @thread
+          end
           @mailbox.push(:stop)
-          @thread.join unless Thread.current == @thread
+          thread.join if thread && thread != Thread.current
         end
 
         private

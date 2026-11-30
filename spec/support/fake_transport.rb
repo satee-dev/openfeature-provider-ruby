@@ -1,12 +1,18 @@
 # frozen_string_literal: true
 
 # Answers each request at once, on the caller's thread, the way the last #serve said. A hung request is held until
-# the spec releases it.
+# the spec releases it. It also stands in for the Transport class, keeping what the provider builds it with.
 class FakeTransport
   Response = Satee::OpenFeature::Provider::Transport::Response
   Failure = Satee::OpenFeature::Provider::Transport::Failure
 
-  attr_reader :etags
+  attr_reader :etags, :uri, :user_agent
+
+  def new(uri, user_agent:)
+    @uri = uri
+    @user_agent = user_agent
+    self
+  end
 
   def initialize
     @etags = []

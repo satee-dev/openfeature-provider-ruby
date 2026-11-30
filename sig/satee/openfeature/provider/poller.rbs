@@ -25,7 +25,9 @@ module Satee
         @etag: String?
         @request_id: Integer
         @mailbox: _Mailbox
-        @thread: Thread
+        @thread: Thread?
+        @stopped: bool
+        @lock: Thread::Mutex
         @started: Thread::Queue[untyped]
         @startup_deadline: time?
         @request_deadline: time?

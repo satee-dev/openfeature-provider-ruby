@@ -2,12 +2,15 @@
 
 require "json"
 require "open_feature/sdk/isolated"
+require_relative "../../../support/virtual_clock"
+require_relative "../../../support/fake_transport"
 
 RSpec.describe Satee::OpenFeature::Provider, "evaluation" do
   subject(:client) { api.build_client }
 
   let(:api) { OpenFeature::SDK::Isolated.create_api }
-  let(:provider) { described_class.new(sdk_key: "satee_server_7Rq2mXv9KpL4nTz8WbY3cHd6") }
+  let(:provider) { described_class.new(sdk_key: "satee_server_7Rq2mXv9KpL4nTz8WbY3cHd6", clock: VirtualClock.new, transport:) }
+  let(:transport) { FakeTransport.new.tap { |fake| fake.serve_status(404) } }
 
   before { api.set_provider_and_wait(provider) }
   after { api.shutdown }
