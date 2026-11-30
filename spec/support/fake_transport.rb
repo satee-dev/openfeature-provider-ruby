@@ -18,8 +18,8 @@ class FakeTransport
     @answer = ->(sent) { (sent == etag) ? Response.new(status: 304, etag:, body: "", retry_after: nil) : Response.new(status: 200, etag:, body:, retry_after: nil) }
   end
 
-  def serve_status(status)
-    @answer = ->(_etag) { status_response(status) }
+  def serve_status(status, retry_after: nil)
+    @answer = ->(_etag) { status_response(status, retry_after:) }
   end
 
   def fail_with(error_class)
@@ -48,7 +48,7 @@ class FakeTransport
 
   private
 
-  def status_response(status)
-    Response.new(status:, etag: nil, body: "", retry_after: nil)
+  def status_response(status, retry_after: nil)
+    Response.new(status:, etag: nil, body: "", retry_after:)
   end
 end

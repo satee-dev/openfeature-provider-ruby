@@ -361,6 +361,93 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
     end
   end
 
+  describe "Retry-After" do
+    def poll_with(status, retry_after)
+      load_flags
+      transport.serve_status(status, retry_after:)
+      clock.advance(5)
+      requests
+      transport.serve_file(flag_file(42), etag: '"r42"')
+    end
+
+    def next_request_after(seconds)
+      clock.advance(seconds - 0.001r)
+      expect(requests).to be_empty
+      clock.advance(0.001r)
+      expect(requests.size).to eq(1)
+    end
+
+    it "delays the next poll by the seconds a 429 asks for" do
+      poll_with(429, "20")
+      next_request_after(20)
+    end
+
+    it "delays the next poll until the date a 503 asks for" do
+      load_flags
+      clock.advance(4)
+      transport.serve_status(503, retry_after: (clock.wall_now + 1 + 30).httpdate)
+      clock.advance(1)
+      requests
+      transport.serve_file(flag_file(42), etag: '"r42"')
+      next_request_after(30)
+    end
+
+    context "when the stale handler takes a while" do
+      let(:on_event) { ->(event, _details) { clock.skew_wall(10) if event == "PROVIDER_STALE" } }
+
+      it "measures the date from when the response finished" do
+        load_flags
+        clock.advance(4)
+        transport.serve_status(503, retry_after: (clock.wall_now + 1 + 30).httpdate)
+        clock.advance(1)
+        requests
+        transport.serve_file(flag_file(42), etag: '"r42"')
+        next_request_after(30)
+      end
+    end
+
+    it "never waits longer than the key-error interval" do
+      poll_with(503, "3600")
+      next_request_after(60)
+    end
+
+    it "applies only to the next poll" do
+      poll_with(429, "20")
+      clock.advance(20)
+      requests
+      next_request_after(5)
+    end
+
+    ["2", "0", "soon", "20.5", "1e2", "30s", "20abc", "+30", "-5", "2026-11-30T00:00:30Z", "",
+      "Mon, 30 Nov 2026 25:00:00 GMT", "mon, 30 nov 2026 00:00:30 gmt"].each do |value|
+      it "keeps the poll interval when a 429 asks for #{value.inspect}" do
+        poll_with(429, value)
+        next_request_after(5)
+      end
+    end
+
+    it "is not read on a 500" do
+      poll_with(500, "20")
+      next_request_after(5)
+    end
+
+    it "delays a startup retry" do
+      transport.serve_status(429, retry_after: "3")
+      start
+      requests
+      next_request_after(3)
+    end
+
+    it "sends no startup retry past the startup wait, and delays the first poll instead" do
+      transport.serve_status(503, retry_after: "20")
+      start
+      requests
+      clock.advance(5)
+      expect(released?).to be(true)
+      next_request_after(15)
+    end
+  end
+
   describe "#stop" do
     it "releases a start still waiting on startup" do
       transport.hang

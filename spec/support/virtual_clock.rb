@@ -4,11 +4,22 @@
 # every mailbox's reader is blocked with nothing due, so a step's effects are complete when it returns.
 class VirtualClock
   SETTLE_LIMIT = 5
+  WALL_START = Time.utc(2026, 11, 30)
 
   attr_reader :now
 
+  def wall_now
+    WALL_START + @now + @wall_skew
+  end
+
+  # Moves wall time alone, the way a system clock adjustment does.
+  def skew_wall(seconds)
+    @wall_skew += seconds
+  end
+
   def initialize
     @now = 0r
+    @wall_skew = 0
     @lock = Monitor.new
     @changed = @lock.new_cond
     @mailboxes = []

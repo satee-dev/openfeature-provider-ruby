@@ -13,6 +13,7 @@ module Satee
         STARTUP_RETRY: Integer
         REQUEST_TIMEOUT: Integer
         KEY_ERROR_INTERVAL: Integer
+        IMF_FIXDATE: Regexp
 
         @transport: _Transport
         @clock: _Clock
@@ -50,6 +51,10 @@ module Satee
         def request: () -> void
 
         def finish: (Transport::result? result) -> void
+
+        def delay: (outcome outcome, Integer | Float usual, (Integer | Float)? wait) -> (Integer | Float)
+
+        def retry_wait: (Transport::result? result) -> (Integer | Float)?
 
         def apply: (Transport::result? result) -> outcome
 

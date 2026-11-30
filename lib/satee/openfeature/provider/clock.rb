@@ -3,10 +3,14 @@
 module Satee
   module OpenFeature
     class Provider
-      # Monotonic time, and mailboxes whose reads time out on it.
+      # Monotonic time for timers, wall time for HTTP dates, and mailboxes whose reads time out on monotonic time.
       class Clock
         def now
           Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        end
+
+        def wall_now
+          Time.now
         end
 
         def mailbox

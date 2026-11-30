@@ -10,11 +10,15 @@ module Satee
       interface _Clock
         def now: () -> Float
 
+        def wall_now: () -> Time
+
         def mailbox: () -> _Mailbox
       end
 
       class Clock
         def now: () -> Float
+
+        def wall_now: () -> Time
 
         def mailbox: () -> Mailbox
 

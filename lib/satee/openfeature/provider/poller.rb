@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "time"
+
 module Satee
   module OpenFeature
     class Provider
@@ -10,7 +12,8 @@ module Satee
         STARTUP_RETRY = 1
         REQUEST_TIMEOUT = 5
         KEY_ERROR_INTERVAL = 60
-        private_constant :STARTUP_WAIT, :STARTUP_RETRY, :REQUEST_TIMEOUT, :KEY_ERROR_INTERVAL
+        IMF_FIXDATE = /\A(Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT\z/
+        private_constant :STARTUP_WAIT, :STARTUP_RETRY, :REQUEST_TIMEOUT, :KEY_ERROR_INTERVAL, :IMF_FIXDATE
 
         def initialize(transport:, clock:, poll_interval:, on_flags:, on_event:)
           @transport = transport
@@ -80,17 +83,39 @@ module Satee
         def finish(result)
           @request_deadline = nil
           finished = @clock.now
+          wait = retry_wait(result)
           outcome = apply(result)
-          @poll_after = finished + ((outcome == :key_error) ? [KEY_ERROR_INTERVAL, @poll_interval].max : @poll_interval)
+          @poll_after = finished + delay(outcome, @poll_interval, wait)
           startup_deadline = @startup_deadline
           if startup_deadline && outcome == :failure
-            retry_at = finished + STARTUP_RETRY
+            retry_at = finished + delay(outcome, STARTUP_RETRY, wait)
             @next_poll = retry_at if retry_at < startup_deadline
           elsif startup_deadline
             end_startup
           else
             @next_poll = @poll_after
           end
+        end
+
+        def delay(outcome, usual, wait)
+          backoff = [KEY_ERROR_INTERVAL, @poll_interval].max
+          return backoff if outcome == :key_error
+
+          (wait || 0).clamp(usual, backoff)
+        end
+
+        # Seconds a 429 or 503 asks the poller to wait, measured from when the response finished; nil when absent or
+        # not a value the spec allows.
+        def retry_wait(result)
+          return unless result.is_a?(Transport::Response) && [429, 503].include?(result.status)
+
+          value = result.retry_after or return
+          case value
+          when /\A\d+\z/ then value.to_i
+          when IMF_FIXDATE then Time.httpdate(value) - @clock.wall_now
+          end
+        rescue ArgumentError
+          nil
         end
 
         def apply(result)
