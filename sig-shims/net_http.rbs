@@ -1,0 +1,6 @@
+# net-http's signatures leave out ignore_eof.
+module Net
+  class HTTP
+    attr_accessor ignore_eof: bool
+  end
+end

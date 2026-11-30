@@ -1,0 +1,41 @@
+module Satee
+  module OpenFeature
+    class Provider
+      class Transport
+        class Response
+          attr_reader status: Integer
+          attr_reader etag: String?
+          attr_reader body: String
+          attr_reader retry_after: String?
+
+          def self.new: (status: Integer, etag: String?, body: String, retry_after: String?) -> Response
+        end
+
+        class Failure
+          attr_reader error_class: Class
+
+          def self.new: (error_class: Class) -> Failure
+        end
+
+        class TimedOut < StandardError
+        end
+
+        type result = Response | Failure
+
+        @uri: URI::HTTP
+        @user_agent: String
+        @timeout: Float | Integer
+
+        def initialize: (URI::HTTP uri, user_agent: String, ?timeout: Float | Integer) -> void
+
+        def get: (etag: String?) { (result) -> void } -> Thread
+
+        private
+
+        def fetch: (Hash[String, String] headers) -> result
+
+        def close: (Net::HTTP connection) -> void
+      end
+    end
+  end
+end
