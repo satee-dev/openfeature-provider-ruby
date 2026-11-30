@@ -15,7 +15,7 @@ module Satee
         attr_reader :revision, :flags
 
         def self.parse(json)
-          document = JSON.parse(json)
+          document = JSON.parse(json, allow_duplicate_key: false)
           raise InvalidFlagFile, "the file is not a JSON object" unless document.is_a?(Hash)
 
           metadata = document["metadata"]
@@ -31,7 +31,7 @@ module Satee
 
           new(revision:, flags: flags.to_h { |key, definition| [key, parse_flag(key, definition)] })
         rescue JSON::ParserError
-          raise InvalidFlagFile, "the file is not valid JSON"
+          raise InvalidFlagFile, "the file is not valid JSON or repeats a member name"
         end
 
         def self.parse_flag(key, definition)

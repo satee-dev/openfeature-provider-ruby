@@ -22,6 +22,7 @@ Gem::Specification.new do |spec|
   spec.files = Dir["lib/**/*.rb", "sig/**/*.rbs", "README.md", "LICENSE", "CHANGELOG.md"]
   spec.require_paths = ["lib"]
 
+  spec.add_dependency "json", ">= 2.13"
   spec.add_dependency "openfeature-sdk", "~> 0.8.1"
   spec.add_dependency "zeitwerk", "~> 2.7"
 end

@@ -78,7 +78,11 @@ RSpec.describe Satee::OpenFeature::Provider::FlagFile do
   end
 
   {
-    "broken JSON" => ["{", "the file is not valid JSON"],
+    "broken JSON" => ["{", "the file is not valid JSON or repeats a member name"],
+    "a member name repeated in an unread object" => [
+      '{"metadata":{"revision":1,"publishedAt":"a","publishedAt":"b"},"flags":{}}',
+      "the file is not valid JSON or repeats a member name"
+    ],
     "a document that is not an object" => ["[]", "the file is not a JSON object"]
   }.each do |description, (json, reason)|
     it "refuses #{description}" do
