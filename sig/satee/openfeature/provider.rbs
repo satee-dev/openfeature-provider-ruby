@@ -2,6 +2,10 @@ module Satee
   module OpenFeature
     class Provider
       VERSION: String
+
+      @sdk_key: SdkKey
+
+      def initialize: (?sdk_key: String?) -> void
     end
   end
 end

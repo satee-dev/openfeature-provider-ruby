@@ -1,0 +1,8 @@
+module Satee
+  module OpenFeature
+    class Provider
+      class Error < StandardError
+      end
+    end
+  end
+end
