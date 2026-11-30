@@ -1,0 +1,34 @@
+module Satee
+  module OpenFeature
+    class Provider
+      interface _Mailbox
+        def push: (untyped message) -> void
+
+        def pop: (Float? deadline) -> untyped
+      end
+
+      interface _Clock
+        def now: () -> Float
+
+        def mailbox: () -> _Mailbox
+      end
+
+      class Clock
+        def now: () -> Float
+
+        def mailbox: () -> Mailbox
+
+        class Mailbox
+          @clock: Clock
+          @queue: Thread::Queue[untyped]
+
+          def initialize: (Clock clock) -> void
+
+          def push: (untyped message) -> void
+
+          def pop: (Float? deadline) -> untyped
+        end
+      end
+    end
+  end
+end
