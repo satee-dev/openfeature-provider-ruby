@@ -52,8 +52,8 @@ module Satee
       def request(uri, held_etag, timeout)
         get = Net::HTTP::Get.new(uri, "User-Agent" => USER_AGENT)
         get["If-None-Match"] = held_etag if held_etag
-        Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: timeout,
-          read_timeout: timeout, write_timeout: timeout, ssl_timeout: timeout, max_retries: 0) do |http|
+        Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: timeout, # steep:ignore ArgumentTypeMismatch
+          read_timeout: timeout, write_timeout: timeout, ssl_timeout: timeout, max_retries: 0) do |http| # steep:ignore BlockBodyTypeMismatch
           http.request(get) do |response|
             etag = response["ETag"]
             status = response.code.to_i

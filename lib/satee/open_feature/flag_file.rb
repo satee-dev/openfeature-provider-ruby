@@ -58,7 +58,7 @@ module Satee
           raise FlagFileError, "file is not valid JSON"
         end
 
-        def targeting?(flag) = flag.is_a?(Hash) && flag.key?("targeting") && flag["targeting"] != {}
+        def targeting?(flag) = flag.is_a?(Hash) && flag.key?("targeting") && flag["targeting"] != {} # steep:ignore UnannotatedEmptyCollection
 
         def flag?(flag)
           flag.is_a?(Hash) && flag["variants"].is_a?(Hash) && flag["defaultVariant"].is_a?(String) &&

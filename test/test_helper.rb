@@ -14,8 +14,6 @@ require "satee/open_feature"
 if ENV["RBS_TEST_TARGET"]
   module Satee
     module OpenFeature
-      class FlagSet; end
-
       class Fetcher
         class NotModified; end
 

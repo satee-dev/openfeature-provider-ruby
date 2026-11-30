@@ -33,6 +33,11 @@ ensure
   env.each_key { ENV[it] = saved[it] }
 end
 
+desc "Type-check lib/ against the signatures"
+task :steep do
+  sh "steep", "check", verbose: false
+end
+
 desc "Read the flags for SATEE_SDK_KEY from Satee and serve one through the provider"
 task "check:live" do
   ruby("-Ilib", "script/check_live.rb", verbose: false) { |ok, _| exit 1 unless ok }
