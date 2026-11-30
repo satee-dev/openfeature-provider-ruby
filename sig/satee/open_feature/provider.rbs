@@ -103,7 +103,7 @@ module Satee
       @fetcher: Fetcher
       @logger: Object & _Logger
       @timing: Hash[Symbol, Numeric]
-      @poll_interval: Integer | Float
+      @poll_interval: Numeric
       @evaluator: StaticEvaluator
       @held: FlagSet?
       @etag: String?

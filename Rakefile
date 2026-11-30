@@ -1,13 +1,15 @@
 # frozen_string_literal: true
 
 require "minitest/test_task"
+require "yaml"
 require "standard/rake"
 
 Minitest::TestTask.create
 
 task default: %i[standard test]
 
-RBS_OPTIONS = ["-I", "sig", *%w[openfeature-sdk forwardable singleton net-http timeout uri].flat_map { ["-r", it] }]
+RBS_LIBRARIES = ["openfeature-sdk", *YAML.load_file("sig/manifest.yaml")["dependencies"].map { it["name"] }]
+RBS_OPTIONS = ["-I", "sig", *RBS_LIBRARIES.flat_map { ["-r", it] }]
 
 desc "Validate the signatures in sig/"
 task "rbs:validate" do
@@ -16,12 +18,19 @@ end
 
 desc "Run the tests with every call into the gem checked against its signatures"
 task "rbs:test" do
-  ENV["RUBYOPT"] = "#{ENV["RUBYOPT"]} -rrbs/test/setup"
-  ENV["RBS_TEST_TARGET"] = "Satee::OpenFeature::*"
-  ENV["RBS_TEST_RAISE"] = "true"
-  ENV["RBS_TEST_LOGLEVEL"] = "error"
-  ENV["RBS_TEST_OPT"] = RBS_OPTIONS.join(" ")
+  env = {
+    "RUBYOPT" => "#{ENV["RUBYOPT"]} -rrbs/test/setup",
+    "RBS_TEST_TARGET" => "Satee::OpenFeature::*",
+    "RBS_TEST_RAISE" => "true",
+    "RBS_TEST_LOGLEVEL" => "error",
+    "RBS_TEST_OPT" => RBS_OPTIONS.join(" ")
+  }
+  saved = ENV.to_h.slice(*env.keys)
+  ENV.update(env)
+  Rake::Task[:test].reenable
   Rake::Task[:test].invoke
+ensure
+  env.each_key { ENV[it] = saved[it] }
 end
 
 desc "Read the flags for SATEE_SDK_KEY from Satee and serve one through the provider"

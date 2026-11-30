@@ -13,6 +13,7 @@ module Satee
       attr_reader flag_file_path: String
       attr_reader hint: String
 
+      private def self.new: (String secret) -> instance
       def initialize: (String secret) -> void
       def inspect: () -> String
     end
