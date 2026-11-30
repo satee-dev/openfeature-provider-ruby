@@ -3,7 +3,7 @@
 D = Steep::Diagnostic
 
 target :lib do
-  signature "sig"
+  signature "sig", "sig-shims"
   check "lib"
   library "digest", "json"
 

@@ -1,0 +1,76 @@
+# frozen_string_literal: true
+
+require "json"
+require "open_feature/sdk/isolated"
+
+RSpec.describe Satee::OpenFeature::Provider, "evaluation" do
+  subject(:client) { api.build_client }
+
+  let(:api) { OpenFeature::SDK::Isolated.create_api }
+  let(:provider) { described_class.new(sdk_key: "satee_server_7Rq2mXv9KpL4nTz8WbY3cHd6") }
+
+  before { api.set_provider_and_wait(provider) }
+  after { api.shutdown }
+
+  def hold(flags, revision = 1)
+    file = Satee::OpenFeature::Provider::FlagFile.parse(
+      JSON.generate("metadata" => {"revision" => revision}, "flags" => flags)
+    )
+    provider.send(:replace_flags, file)
+  end
+
+  def flag(default_variant, state: "ENABLED")
+    {"state" => state, "variants" => {"on" => true, "off" => false}, "defaultVariant" => default_variant}
+  end
+
+  it "names itself Satee" do
+    expect(api.provider_metadata.name).to eq("Satee")
+  end
+
+  it "returns the value of a flag's default variant" do
+    hold("new-checkout" => flag("on"), "beta-banner" => flag("off"))
+
+    expect(client.fetch_boolean_details(flag_key: "new-checkout", default_value: false))
+      .to have_attributes(value: true, variant: "on", reason: "STATIC", error_code: nil)
+    expect(client.fetch_boolean_details(flag_key: "beta-banner", default_value: true))
+      .to have_attributes(value: false, variant: "off", reason: "STATIC", error_code: nil)
+  end
+
+  it "serves the caller's default with PROVIDER_NOT_READY before any flags are held" do
+    expect(client.fetch_boolean_details(flag_key: "new-checkout", default_value: true))
+      .to have_attributes(value: true, variant: nil, reason: "ERROR", error_code: "PROVIDER_NOT_READY")
+  end
+
+  it "serves the caller's default with FLAG_NOT_FOUND for a flag that is not held" do
+    hold({})
+
+    expect(client.fetch_boolean_details(flag_key: "new-checkout", default_value: true))
+      .to have_attributes(value: true, variant: nil, reason: "ERROR", error_code: "FLAG_NOT_FOUND")
+  end
+
+  it "serves the caller's default with the reason DISABLED for a disabled flag, whatever the type" do
+    hold("new-checkout" => flag("on", state: "DISABLED"))
+
+    expect(client.fetch_boolean_details(flag_key: "new-checkout", default_value: false))
+      .to have_attributes(value: false, variant: nil, reason: "DISABLED", error_code: nil)
+    expect(client.fetch_string_details(flag_key: "new-checkout", default_value: "fallback"))
+      .to have_attributes(value: "fallback", variant: nil, reason: "DISABLED", error_code: nil)
+  end
+
+  {string: "fallback", number: 2, integer: 5, float: 0.5, object: {"limit" => 3}}.each do |type, default_value|
+    it "serves the caller's default with TYPE_MISMATCH when a flag is read as #{type}" do
+      hold("new-checkout" => flag("on"))
+
+      expect(client.public_send(:"fetch_#{type}_details", flag_key: "new-checkout", default_value:))
+        .to have_attributes(value: default_value, variant: nil, reason: "ERROR", error_code: "TYPE_MISMATCH",
+          error_message: %(Flag "new-checkout" is a boolean, not #{type}))
+    end
+  end
+
+  it "serves the newly held flags after they are replaced" do
+    hold("new-checkout" => flag("off"))
+    hold({"new-checkout" => flag("on")}, 2)
+
+    expect(client.fetch_boolean_value(flag_key: "new-checkout", default_value: false)).to be(true)
+  end
+end

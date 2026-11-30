@@ -2,10 +2,33 @@ module Satee
   module OpenFeature
     class Provider
       VERSION: String
+      NAME: String
+
+      ResolutionDetails: singleton(::OpenFeature::SDK::Provider::ResolutionDetails)
+      ErrorCode: singleton(::OpenFeature::SDK::Provider::ErrorCode)
+      Reason: singleton(::OpenFeature::SDK::Provider::Reason)
 
       @sdk_key: SdkKey
+      @flag_file: FlagFile?
+
+      attr_reader metadata: ::OpenFeature::SDK::Provider::ProviderMetadata
 
       def initialize: (?sdk_key: String?) -> void
+
+      def fetch_boolean_value: (flag_key: String, default_value: bool, ?evaluation_context: ::OpenFeature::SDK::EvaluationContext?) -> ::OpenFeature::SDK::Provider::ResolutionDetails
+      def fetch_string_value: (flag_key: String, default_value: String, ?evaluation_context: ::OpenFeature::SDK::EvaluationContext?) -> ::OpenFeature::SDK::Provider::ResolutionDetails
+      def fetch_number_value: (flag_key: String, default_value: Numeric, ?evaluation_context: ::OpenFeature::SDK::EvaluationContext?) -> ::OpenFeature::SDK::Provider::ResolutionDetails
+      def fetch_integer_value: (flag_key: String, default_value: Integer, ?evaluation_context: ::OpenFeature::SDK::EvaluationContext?) -> ::OpenFeature::SDK::Provider::ResolutionDetails
+      def fetch_float_value: (flag_key: String, default_value: Float, ?evaluation_context: ::OpenFeature::SDK::EvaluationContext?) -> ::OpenFeature::SDK::Provider::ResolutionDetails
+      def fetch_object_value: (flag_key: String, default_value: Array[untyped] | Hash[untyped, untyped], ?evaluation_context: ::OpenFeature::SDK::EvaluationContext?) -> ::OpenFeature::SDK::Provider::ResolutionDetails
+
+      private
+
+      def replace_flags: (FlagFile flag_file) -> void
+
+      def resolve: (String flag_key, untyped default_value, Symbol type) -> ::OpenFeature::SDK::Provider::ResolutionDetails
+
+      def error: (untyped default_value, String code, String message) -> ::OpenFeature::SDK::Provider::ResolutionDetails
     end
   end
 end

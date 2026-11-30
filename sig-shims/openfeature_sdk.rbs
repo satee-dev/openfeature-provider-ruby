@@ -1,0 +1,14 @@
+# openfeature-sdk 0.8.1 declares only #initialize on these Struct subclasses, so Steep falls back to Struct.new.
+module OpenFeature
+  module SDK
+    module Provider
+      class ProviderMetadata
+        def self.new: (?name: String?) -> instance
+      end
+
+      class ResolutionDetails
+        def self.new: (?value: untyped, ?reason: String?, ?variant: String?, ?error_code: String?, ?error_message: String?, ?flag_metadata: Hash[String, untyped]?) -> instance
+      end
+    end
+  end
+end
