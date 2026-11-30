@@ -7,11 +7,12 @@ module Satee
 
       class Poller
         type time = Float
-        type outcome = :success | :failure
+        type outcome = :success | :failure | :key_error
 
         STARTUP_WAIT: Integer
         STARTUP_RETRY: Integer
         REQUEST_TIMEOUT: Integer
+        KEY_ERROR_INTERVAL: Integer
 
         @transport: _Transport
         @clock: _Clock
@@ -58,7 +59,11 @@ module Satee
 
         def fail_poll: () -> outcome
 
+        def refuse: () -> outcome
+
         def end_startup: () -> void
+
+        def enter_error: () -> void
 
         def change_status: (:not_ready | :ready | :stale | :error status, String event, **String details) -> void
 

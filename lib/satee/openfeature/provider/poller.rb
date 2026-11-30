@@ -9,7 +9,8 @@ module Satee
         STARTUP_WAIT = 5
         STARTUP_RETRY = 1
         REQUEST_TIMEOUT = 5
-        private_constant :STARTUP_WAIT, :STARTUP_RETRY, :REQUEST_TIMEOUT
+        KEY_ERROR_INTERVAL = 60
+        private_constant :STARTUP_WAIT, :STARTUP_RETRY, :REQUEST_TIMEOUT, :KEY_ERROR_INTERVAL
 
         def initialize(transport:, clock:, poll_interval:, on_flags:, on_event:)
           @transport = transport
@@ -80,7 +81,7 @@ module Satee
           @request_deadline = nil
           finished = @clock.now
           outcome = apply(result)
-          @poll_after = finished + @poll_interval
+          @poll_after = finished + ((outcome == :key_error) ? [KEY_ERROR_INTERVAL, @poll_interval].max : @poll_interval)
           startup_deadline = @startup_deadline
           if startup_deadline && outcome == :failure
             retry_at = finished + STARTUP_RETRY
@@ -98,6 +99,8 @@ module Satee
             accept(FlagFile.parse(body), etag)
           in Transport::Response[status: 304] if @flag_file
             succeed
+          in Transport::Response[status: 404 | 403]
+            refuse
           else
             fail_poll
           end
@@ -129,13 +132,21 @@ module Satee
           :failure
         end
 
+        def refuse
+          enter_error unless @status == :error
+          :key_error
+        end
+
         def end_startup
           @startup_deadline = nil
           @next_poll = @poll_after unless @request_deadline
-          if @status == :not_ready
-            change_status(:error, ::OpenFeature::SDK::ProviderEvent::PROVIDER_ERROR, error_code: ErrorCode::PROVIDER_NOT_READY)
-          end
+          enter_error if @status == :not_ready
           @started.close
+        end
+
+        def enter_error
+          code = @flag_file ? ErrorCode::GENERAL : ErrorCode::PROVIDER_NOT_READY
+          change_status(:error, ::OpenFeature::SDK::ProviderEvent::PROVIDER_ERROR, error_code: code)
         end
 
         def change_status(status, event, **details)

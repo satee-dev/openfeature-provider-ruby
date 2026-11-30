@@ -108,6 +108,33 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
       expect(events.last).to eq(["PROVIDER_READY", {}])
     end
 
+    it "ends at once on a refused key, and polls again only after the key-error interval" do
+      transport.serve_status(404)
+      start
+
+      expect(released?).to be(true)
+      expect(events).to eq([["PROVIDER_ERROR", {error_code: "PROVIDER_NOT_READY"}]])
+      requests
+
+      clock.advance(59.999r)
+      expect(requests).to be_empty
+      clock.advance(0.001r)
+      expect(requests).to eq([nil])
+    end
+
+    it "stays in error without a new event on a refused key after a failed startup" do
+      transport.serve_status(503)
+      start
+      clock.advance(5)
+      expect(events_since).to eq([["PROVIDER_ERROR", {error_code: "PROVIDER_NOT_READY"}]])
+      requests
+
+      transport.serve_status(404)
+      clock.advance(5)
+      expect(requests.size).to eq(1)
+      expect(events).to be_empty
+    end
+
     it "lets a request still in flight at the end of startup take the place of the first poll" do
       transport.serve_status(503)
       start
@@ -251,6 +278,35 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
       expect(events).to eq([["PROVIDER_STALE", {}]])
     end
 
+    it "reports an error with held flags on a refused key, and backs off to the key-error interval" do
+      load_flags
+      transport.serve_status(403)
+      clock.advance(5)
+      expect(events_since).to eq([["PROVIDER_ERROR", {error_code: "GENERAL"}]])
+      requests
+
+      clock.advance(59.999r)
+      expect(requests).to be_empty
+      clock.advance(0.001r)
+      expect(requests).to eq(['"r42"'])
+      expect(events).to be_empty
+    end
+
+    it "reports an error from stale on a refused key, and stays in error through later failures" do
+      load_flags
+      transport.serve_status(500)
+      clock.advance(5)
+      expect(events_since).to eq([["PROVIDER_STALE", {}]])
+
+      transport.serve_status(404)
+      clock.advance(5)
+      expect(events_since).to eq([["PROVIDER_ERROR", {error_code: "GENERAL"}]])
+
+      transport.serve_status(500)
+      clock.advance(60)
+      expect(events).to be_empty
+    end
+
     context "when the provider cannot take new flags" do
       let(:on_flags) { ->(flag_file) { (flag_file.revision > 42) ? raise("cannot take flags") : revisions << flag_file.revision } }
 
@@ -274,6 +330,33 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
         clock.advance(5)
 
         expect(revisions).to eq([42, 43])
+      end
+    end
+
+    context "with a poll interval longer than the key-error interval" do
+      let(:poll_interval) { 90 }
+
+      it "backs off to the poll interval on a refused key at startup" do
+        transport.serve_status(404)
+        start
+        requests
+
+        clock.advance(89.999r)
+        expect(requests).to be_empty
+        clock.advance(0.001r)
+        expect(requests.size).to eq(1)
+      end
+
+      it "backs off to the poll interval on a refused key" do
+        load_flags
+        transport.serve_status(404)
+        clock.advance(90)
+        requests
+
+        clock.advance(89.999r)
+        expect(requests).to be_empty
+        clock.advance(0.001r)
+        expect(requests.size).to eq(1)
       end
     end
   end
