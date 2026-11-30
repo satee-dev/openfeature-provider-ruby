@@ -140,15 +140,40 @@ without Satee. When Satee cannot be reached, boot waits up to 5 seconds, then co
 
 ## Forking servers and job runners
 
-Nothing to set up. After a fork, the child process keeps polling on its own: it starts from the flags its parent held
-and carries on, without waiting for a new startup. This covers Puma in cluster mode, Solid Queue's workers, and
-`fork` or `Process.daemon` in your own scripts. Sidekiq runs in one process, where every thread shares the provider.
+Nothing to set up on Linux; on macOS, see [below](#macos). After a fork, the child process keeps polling on its own:
+it starts from the flags its parent held and carries on, without waiting for a new startup. This covers Puma in
+cluster mode, Solid Queue's workers, and `fork` or `Process.daemon` in your own scripts. Sidekiq runs in one process,
+where every thread shares the provider.
 
-With Puma's `preload_app!`, the initializer runs once in the master and the master keeps polling too.
+When Puma preloads the app, which it does by default with more than one worker, the initializer runs once in the
+master and the master keeps polling too.
 
 The provider looks up `flags.satee.dev` on a background thread, and Ruby makes `fork` wait for any lookup still
 running. If the system DNS resolver hangs, a fork, such as Puma booting its workers, can wait until the resolver gives
 up, even after the provider has abandoned the request at 5 seconds. A responsive resolver avoids this.
+
+### macOS
+
+On macOS, a forked child can crash with a segmentation fault or an abort when it looks up a host name. The crash is
+inside the system resolver (`getaddrinfo` calling into Network.framework), and the crash report says `crashed on
+child side of fork pre-exec`. This is a documented macOS limitation: `man 2 fork` says system frameworks are unsafe in
+a forked child until it calls `exec`, Apple [does not support `getaddrinfo`
+there](https://developer.apple.com/forums/thread/834537), and Ruby, which resolves names through it, [closed it as a
+third-party issue](https://bugs.ruby-lang.org/issues/21790). Neither the provider nor Ruby can prevent it. It has been
+seen on macOS 26 and later, in children whose parent had looked up names before the fork, as a parent with the
+provider set does on every poll. It does not happen on every fork.
+
+So on macOS, don't fork a process that has the provider set. For a Rails app in development:
+
+- Run Puma in single mode: no `workers` (or `workers 0`), and `WEB_CONCURRENCY` unset or `0`.
+- If Solid Queue runs inside Puma (`plugin :solid_queue`), add `solid_queue_mode :async` to `config/puma.rb`
+  (Solid Queue 1.3 or later), so it runs its workers on threads instead of forking them. Run `bin/jobs` as
+  `bin/jobs --mode async`.
+
+The initializer from [Rails](#rails) then works as it is. If you need Puma's cluster mode, add `preload_app! false` to
+`config/puma.rb`, so the initializer runs in each worker after the fork instead of in the master before it. The master
+then never looks up a name, so its workers don't start from a parent that did. This covers only Puma's workers: Solid
+Queue's supervisor still loads the app and then forks, so keep Solid Queue in async mode.
 
 ## Shutdown
 
