@@ -1,4 +1,5 @@
 module Satee
   module OpenFeature
+    LOADER: untyped
   end
 end

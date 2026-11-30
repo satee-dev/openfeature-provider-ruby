@@ -19,5 +19,3 @@ module Satee
     end
   end
 end
-
-Process.singleton_class.prepend(Satee::OpenFeature::ForkHook)

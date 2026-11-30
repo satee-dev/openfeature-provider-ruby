@@ -26,4 +26,5 @@ Gem::Specification.new do |spec|
   # json 2.10.0 and 2.10.1 can crash on malformed input (CVE-2025-27788), and the flag file comes off the network.
   spec.add_dependency "json", ">= 2.10.2"
   spec.add_dependency "openfeature-sdk", "~> 0.8.1"
+  spec.add_dependency "zeitwerk", "~> 2.7"
 end

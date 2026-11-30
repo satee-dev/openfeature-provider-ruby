@@ -1,0 +1,7 @@
+module Zeitwerk
+  class Loader
+    def self.for_gem_extension: (Module namespace) -> Loader
+    def setup: () -> void
+    def eager_load: (?force: bool) -> void
+  end
+end
