@@ -68,6 +68,13 @@ RSpec.describe Satee::OpenFeature::Provider::Transport do
       expect(result).to eq(described_class::Response.new(status: 200, etag: '"r43"', body: "{}", retry_after: nil))
     end
 
+    it "reads a response of another status that carries it" do
+      server.answer(404, {"ETag" => '"broken"'}, "gone")
+      get(unwanted_etag: '"broken"')
+
+      expect(result).to eq(described_class::Response.new(status: 404, etag: '"broken"', body: "gone", retry_after: nil))
+    end
+
     it "reads a 200 without an ETag" do
       server.answer(200, {}, "{}")
       get(unwanted_etag: '"broken"')
