@@ -5,6 +5,7 @@
 class FakeTransport
   Response = Satee::OpenFeature::Provider::Transport::Response
   Failure = Satee::OpenFeature::Provider::Transport::Failure
+  Unread = Satee::OpenFeature::Provider::Transport::Unread
 
   attr_reader :etags, :uri, :user_agent
 
@@ -51,21 +52,33 @@ class FakeTransport
 
   # Answers the oldest held request, as a response that arrives late.
   def release_status(status)
-    @held.shift.call(status_response(status))
+    release(status_response(status))
   end
 
   def release_file(body, etag:)
-    @held.shift.call(Response.new(status: 200, etag:, body:, retry_after: nil))
+    release(Response.new(status: 200, etag:, body:, retry_after: nil))
   end
 
-  def get(etag:, &on_finish)
+  def get(etag:, unwanted_etag: nil, &on_finish)
     @etags << etag
-    return @held << on_finish unless @answer
+    return @held << [on_finish, unwanted_etag] unless @answer
 
-    on_finish.call(@answer.call(etag))
+    on_finish.call(as_transport_would(@answer.call(etag), unwanted_etag))
   end
 
   private
+
+  def release(result)
+    on_finish, unwanted_etag = @held.shift
+    on_finish.call(as_transport_would(result, unwanted_etag))
+  end
+
+  def as_transport_would(result, unwanted_etag)
+    case result
+    in Response[status: 200, etag:] if unwanted_etag && etag == unwanted_etag then Unread.new
+    else result
+    end
+  end
 
   # A callable retry_after is read when the response is sent.
   def status_response(status, retry_after: nil)

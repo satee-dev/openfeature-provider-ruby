@@ -13,6 +13,8 @@ module Satee
       class Transport
         Response = Data.define(:status, :etag, :body, :retry_after)
         Failure = Data.define(:error_class)
+        # A 200 whose ETag names the file the caller asked not to receive again. Its body was not read.
+        Unread = Data.define
 
         # The decoded body counts against it too, so a small compressed body cannot expand past it.
         MAX_BODY_BYTES = 10 * 1024 * 1024
@@ -21,6 +23,9 @@ module Satee
         class BodyTooLarge < StandardError; end
 
         class BodyTooSlow < StandardError; end
+
+        class Unwanted < StandardError; end
+        private_constant :Unwanted
 
         # What a server, a network or a proxy can cause. Anything else raised while fetching is a defect in this
         # provider or the standard library.
@@ -35,16 +40,17 @@ module Satee
           @timeout = timeout
         end
 
-        # Yields a Response, a Failure when no whole response arrived in time, or a Defect.
-        def get(etag:, &on_finish)
+        # Yields a Response, an Unread for a 200 that carries unwanted_etag, a Failure when no whole response arrived
+        # in time, or a Defect.
+        def get(etag:, unwanted_etag: nil, &on_finish)
           headers = {"User-Agent" => @user_agent}
           headers["If-None-Match"] = etag if etag
-          Thread.new { on_finish.call(fetch(headers)) }
+          Thread.new { on_finish.call(fetch(headers, unwanted_etag)) }
         end
 
         private
 
-        def fetch(headers)
+        def fetch(headers, unwanted_etag)
           deadline = now + @timeout
           connection = Net::HTTP.new(@uri.hostname.to_s, @uri.port)
           connection.use_ssl = @uri.scheme == "https"
@@ -56,8 +62,14 @@ module Satee
           begin
             connection.start
             body = ""
-            response = connection.request(Net::HTTP::Get.new(@uri.request_uri, headers)) { |answer| body = read_body(answer, deadline) }
+            response = connection.request(Net::HTTP::Get.new(@uri.request_uri, headers)) do |answer|
+              # Net::HTTP reads whatever body the block leaves unread, so only raising out of it skips the download.
+              raise Unwanted if unwanted_etag && answer.code == "200" && answer["ETag"] == unwanted_etag
+              body = read_body(answer, deadline)
+            end
             Response.new(status: response.code.to_i, etag: response["ETag"], body:, retry_after: response["Retry-After"])
+          rescue Unwanted
+            Unread.new
           rescue *NETWORK_ERRORS => e
             Failure.new(error_class: e.class)
           rescue => e
