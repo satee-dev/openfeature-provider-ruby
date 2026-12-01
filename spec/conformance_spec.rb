@@ -100,14 +100,15 @@ RSpec.describe "Satee provider conformance suite" do
         end
       else
         it "rejects #{file} (#{entry.fetch("rule")}): #{entry.fetch("why")}" do
-          missing = ConformanceSteps.missing(%w[stale status])
+          missing = ConformanceSteps.missing(%w[status logs])
           skip "needs #{missing.join(", ")}" if missing.any?
 
           served = ->(flag) { boolean_details(flag, false).then { |details| [details.value, details.variant, details.reason, details.error_code] } }
           before = load_fixture(base, file) { base_flags.to_h { |flag| [flag, served.call(flag)] } }
 
           expect(base_flags.to_h { |flag| [flag, served.call(flag)] }).to eq(before)
-          expect(client.provider_status).to eq("STALE")
+          expect(client.provider_status).to eq("READY")
+          expect(logger.take_categories).to eq([[:warn, "file-rejected"]])
         end
       end
     end

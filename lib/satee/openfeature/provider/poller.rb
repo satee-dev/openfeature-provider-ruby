@@ -143,11 +143,12 @@ module Satee
         end
 
         def next_deadline
-          [@request_deadline, @startup_deadline, @next_poll].compact.min
+          [@request_deadline, @startup_deadline, @next_poll, @stale_deadline].compact.min
         end
 
         def fire_due_timers
           now = @clock.now
+          go_stale if due?(@stale_deadline, now)
           end_startup if due?(@startup_deadline, now)
           finish(nil) if due?(@request_deadline, now)
           request if due?(@next_poll, now)
@@ -169,6 +170,7 @@ module Satee
           finished = @clock.now
           wait = retry_wait(result)
           outcome = apply(result)
+          @stale_deadline = stale_at(finished) if outcome == :success
           @poll_after = finished + delay(outcome, @poll_interval, wait)
           startup_deadline = @startup_deadline
           if startup_deadline && outcome == :failure
@@ -181,8 +183,19 @@ module Satee
           end
         end
 
+        # One failed poll can hold off the next success by the poll interval, a request timeout, the key-error
+        # back-off and another request timeout. One more request timeout covers timers that fire late, so a single
+        # failed poll never makes the provider stale.
+        def stale_at(finished)
+          finished + @poll_interval + key_error_backoff + 3 * REQUEST_TIMEOUT
+        end
+
+        def key_error_backoff
+          [KEY_ERROR_INTERVAL, @poll_interval].max
+        end
+
         def delay(outcome, usual, wait)
-          backoff = [KEY_ERROR_INTERVAL, @poll_interval].max
+          backoff = key_error_backoff
           return backoff if outcome == :key_error
 
           (wait || 0).clamp(usual, backoff)
@@ -283,11 +296,15 @@ module Satee
 
         def fail_poll(reason = nil)
           @log.poll_failed(reason) if reason
-          if @status == :ready
-            @log.stale
-            change_status(:stale, ::OpenFeature::SDK::ProviderEvent::PROVIDER_STALE)
-          end
           :failure
+        end
+
+        def go_stale
+          @stale_deadline = nil
+          return unless @status == :ready
+
+          @log.stale
+          change_status(:stale, ::OpenFeature::SDK::ProviderEvent::PROVIDER_STALE)
         end
 
         # A key error is logged even while in error for another reason, so the host learns the key is the problem.

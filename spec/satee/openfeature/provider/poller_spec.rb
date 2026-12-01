@@ -188,24 +188,77 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
     it "reports both recovery and changed keys when a stale poller gets a changed file" do
       load_flags
       transport.serve_status(500)
-      clock.advance(5)
-      events.clear
+      clock.advance(80)
+      expect(events_since).to eq([["PROVIDER_STALE", {}]])
 
       transport.serve_file(flag_file(43, "new-checkout" => "off"), etag: '"r43"')
       clock.advance(5)
       expect(events).to contain_exactly(["PROVIDER_READY", {}], ["PROVIDER_CONFIGURATION_CHANGED", {flags_changed: ["new-checkout"]}])
     end
 
-    it "turns stale on the first failed poll, and ready again on the next success" do
+    it "stays ready through failed polls until the held flags are 80 s old, then turns stale" do
+      load_flags
+      transport.serve_status(500)
+      clock.advance(79.999r)
+      expect(events_since).to be_empty
+
+      clock.advance(0.001r)
+      expect(events_since).to eq([["PROVIDER_STALE", {}]])
+    end
+
+    it "turns ready on the next success, and stale again only once the bound passes after it" do
+      load_flags
+      transport.serve_status(500)
+      clock.advance(80)
+      transport.serve_file(flag_file(42), etag: '"r42"')
+      clock.advance(5)
+      expect(events_since).to eq([["PROVIDER_STALE", {}], ["PROVIDER_READY", {}]])
+
+      transport.serve_status(500)
+      clock.advance(79.999r)
+      expect(events_since).to be_empty
+      clock.advance(0.001r)
+      expect(events_since).to eq([["PROVIDER_STALE", {}]])
+    end
+
+    it "starts the age again on a 304 while ready" do
       load_flags
       transport.serve_status(500)
       clock.advance(5)
-      clock.advance(5)
-      expect(events_since).to eq([["PROVIDER_STALE", {}]])
-
       transport.serve_file(flag_file(42), etag: '"r42"')
       clock.advance(5)
-      expect(events_since).to eq([["PROVIDER_READY", {}]])
+      transport.serve_status(500)
+
+      clock.advance(79.999r)
+      expect(events_since).to be_empty
+      clock.advance(0.001r)
+      expect(events_since).to eq([["PROVIDER_STALE", {}]])
+    end
+
+    it "turns stale at the bound while waiting out a Retry-After, without a poll finishing" do
+      load_flags
+      transport.serve_status(503, retry_after: "3600")
+      clock.advance(65)
+      requests
+
+      clock.advance(14.999r)
+      expect(events_since).to be_empty
+      clock.advance(0.001r)
+      expect(events_since).to eq([["PROVIDER_STALE", {}]])
+      expect(requests).to be_empty
+    end
+
+    it "does not turn stale when the bound passes in error" do
+      load_flags
+      transport.serve_status(500)
+      clock.advance(5)
+      transport.serve_status(404)
+      clock.advance(5)
+      expect(events_since).to eq([["PROVIDER_ERROR", {error_code: "GENERAL"}]])
+
+      transport.serve_status(500)
+      clock.advance(120)
+      expect(events).to be_empty
     end
 
     it "counts a request with no response within 5 s as a failed poll, and polls again 5 s later" do
@@ -214,9 +267,9 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
       clock.advance(5)
       clock.advance(4.999r)
 
-      expect(events).to be_empty
+      expect(logger.lines).to be_empty
       clock.advance(0.001r)
-      expect(events).to eq([["PROVIDER_STALE", {}]])
+      expect(logger.lines).to eq([[:debug, "Satee flag poll failed: no response within 5 s."]])
 
       clock.advance(5)
       expect(requests).to eq(['"r42"', '"r42"'])
@@ -226,7 +279,6 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
       load_flags
       transport.hang
       clock.advance(10)
-      expect(events_since).to eq([["PROVIDER_STALE", {}]])
 
       clock.advance(2)
       transport.release_file(flag_file(43), etag: '"r43"')
@@ -244,7 +296,6 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
       transport.hang
       clock.advance(15)
       clock.advance(1)
-      events_since
 
       transport.release_file(flag_file(43), etag: '"r43"')
       clock.settle
@@ -254,14 +305,14 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
       transport.release_file(flag_file(44), etag: '"r44"')
       clock.settle
       expect(revisions).to eq([42, 44])
-      expect(events).to eq([["PROVIDER_READY", {}]])
+      expect(events).to be_empty
     end
 
     it "counts a network error as a failed poll, and polls again a poll interval later" do
       load_flags
       transport.fail_with(Errno::ECONNREFUSED)
       clock.advance(5)
-      expect(events).to eq([["PROVIDER_STALE", {}]])
+      expect(logger.lines).to eq([[:debug, "Satee flag poll failed: Errno::ECONNREFUSED."]])
       expect(revisions).to eq([42])
       requests
 
@@ -282,21 +333,29 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
       expect(requests).to eq(['"r42"', '"r42b"'])
     end
 
-    it "keeps the flags it holds and turns stale when a file has a lower revision" do
+    it "keeps the flags it holds and stays ready when a file has a lower revision" do
       load_flags
       transport.serve_file(flag_file(41), etag: '"r41"')
       clock.advance(5)
 
       expect(revisions).to eq([42])
-      expect(events).to eq([["PROVIDER_STALE", {}]])
+      expect(events).to be_empty
     end
 
-    it "keeps the flags it holds and turns stale when a file is broken" do
+    it "keeps the flags it holds and stays ready when a file is broken" do
       load_flags
       transport.serve_file("{", etag: '"broken"')
       clock.advance(5)
 
       expect(revisions).to eq([42])
+      expect(events).to be_empty
+    end
+
+    it "counts a rejected file as a failed poll, which does not hold off stale" do
+      load_flags
+      transport.serve_file("{", etag: '"broken"')
+      clock.advance(80)
+
       expect(events).to eq([["PROVIDER_STALE", {}]])
     end
 
@@ -317,7 +376,7 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
     it "reports an error from stale on a refused key, and stays in error through later failures" do
       load_flags
       transport.serve_status(500)
-      clock.advance(5)
+      clock.advance(80)
       expect(events_since).to eq([["PROVIDER_STALE", {}]])
 
       transport.serve_status(404)
@@ -332,14 +391,17 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
     context "when the provider cannot take new flags" do
       let(:on_flags) { ->(flag_file) { (flag_file.revision > 42) ? raise("cannot take flags") : revisions << flag_file.revision } }
 
-      it "keeps the file it held and turns stale" do
+      it "keeps the file it held, and counts it as a failed poll" do
         load_flags
         transport.serve_file(flag_file(43), etag: '"r43"')
         clock.advance(5)
+        expect(events).to be_empty
+        clock.advance(75)
         expect(events).to eq([["PROVIDER_STALE", {}]])
+        requests
 
         clock.advance(5)
-        expect(requests).to eq(['"r42"', '"r42"'])
+        expect(requests).to eq(['"r42"'])
       end
     end
 
@@ -371,6 +433,16 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
         expect(requests.size).to eq(1)
       end
 
+      it "turns stale once the held flags are older than the bound, which grows with the poll interval" do
+        load_flags
+        transport.serve_status(500)
+        clock.advance(194.999r)
+        expect(events_since).to be_empty
+
+        clock.advance(0.001r)
+        expect(events_since).to eq([["PROVIDER_STALE", {}]])
+      end
+
       it "backs off to the poll interval on a refused key" do
         load_flags
         transport.serve_status(404)
@@ -399,7 +471,7 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
 
       clock.advance(5)
       expect(logger.lines.drop(seen)).to eq([[:debug, "Satee flag poll failed: the same file was rejected again: #{reason}."]])
-      expect(events).to eq([["PROVIDER_STALE", {}]])
+      expect(events).to be_empty
     end
 
     it "keeps asking with the ETag of the file it holds" do
@@ -427,10 +499,7 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
 
       transport.serve_file(flag_file(41), etag: '"r41"')
       clock.advance(5)
-      expect(logger.lines.drop(seen)).to eq([
-        [:debug, "Satee flag poll failed: the same file was rejected again: #{reason}."],
-        [:warn, "Satee flags could not be refreshed. Serving the flags last loaded."]
-      ])
+      expect(logger.lines.drop(seen)).to eq([[:debug, "Satee flag poll failed: the same file was rejected again: #{reason}."]])
     end
 
     it "is read when it has another ETag" do
@@ -504,10 +573,10 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
       expect(events_since).to be_empty
     end
 
-    it "logs stale once on the first failed poll, and recovered on the next success" do
+    it "logs stale once when the held flags pass the stale bound, and recovered on the next success" do
       load_flags
       transport.serve_status(500)
-      clock.advance(10)
+      clock.advance(160)
       expect(logs).to eq([[:warn, "stale"]])
 
       transport.serve_file(flag_file(42), etag: '"r42"')
@@ -551,7 +620,7 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
       load_flags
       transport.serve_file("{", etag: '"broken"')
       clock.advance(5)
-      expect(logs).to eq([[:warn, "file-rejected"], [:warn, "stale"]])
+      expect(logs).to eq([[:warn, "file-rejected"]])
       clock.advance(5)
       expect(logs).to be_empty
 
@@ -579,7 +648,7 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
       clock.advance(5)
       transport.serve_file(flag_file(41), etag: '"r41"')
       clock.advance(5)
-      expect(logs).to eq([[:warn, "file-rejected"], [:warn, "stale"], [:warn, "file-rejected"]])
+      expect(logs).to eq([[:warn, "file-rejected"], [:warn, "file-rejected"]])
 
       transport.serve_file("{", etag: '"broken"')
       clock.advance(5)
@@ -592,11 +661,11 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
       clock.advance(5)
       transport.serve_file(flag_file(43), etag: '"r43"')
       clock.advance(5)
-      expect(logs).to eq([[:warn, "file-rejected"], [:warn, "stale"], [:info, "recovered"]])
+      expect(logs).to eq([[:warn, "file-rejected"]])
 
       transport.serve_file("{", etag: '"broken"')
       clock.advance(5)
-      expect(logs).to eq([[:warn, "file-rejected"], [:warn, "stale"]])
+      expect(logs).to eq([[:warn, "file-rejected"]])
     end
 
     it "logs file-rejected once for the same ETag across a 304 for the held file" do
@@ -605,18 +674,18 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
       clock.advance(5)
       transport.serve_file(flag_file(42), etag: '"r42"')
       clock.advance(5)
-      expect(logs).to eq([[:warn, "file-rejected"], [:warn, "stale"], [:info, "recovered"]])
+      expect(logs).to eq([[:warn, "file-rejected"]])
 
       transport.serve_file("{", etag: '"broken"')
       clock.advance(5)
-      expect(logs).to eq([[:warn, "stale"]])
+      expect(logs).to be_empty
     end
 
     it "logs file-rejected once for a file without an ETag rejected twice in a row for the same reason" do
       load_flags
       transport.serve_file("{", etag: nil)
       clock.advance(10)
-      expect(logs).to eq([[:warn, "file-rejected"], [:warn, "stale"]])
+      expect(logs).to eq([[:warn, "file-rejected"]])
 
       transport.serve_file("[]", etag: nil)
       clock.advance(5)
@@ -632,7 +701,7 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
       transport.serve_file("{", etag: nil)
       clock.advance(5)
 
-      expect(logs).to eq([[:warn, "file-rejected"], [:warn, "stale"], [:warn, "file-rejected"]])
+      expect(logs).to eq([[:warn, "file-rejected"], [:warn, "file-rejected"]])
     end
 
     it "logs file-rejected once for a file rejected on every try during startup" do
@@ -653,10 +722,9 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
       transport.hang
       clock.advance(10)
 
-      expect(logs).to eq([[:warn, "stale"]])
+      expect(logs).to be_empty
       expect(logger.lines.map(&:last)).to eq([
         "Satee flag poll failed: HTTP 500.",
-        "Satee flags could not be refreshed. Serving the flags last loaded.",
         "Satee flag poll failed: Errno::ECONNREFUSED.",
         "Satee flag poll failed: no response within 5 s."
       ])
@@ -671,8 +739,7 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
         clock.advance(5)
 
         expect(logger.lines).to eq([
-          [:error, "The Satee provider failed while taking the flags, which is a defect in it: ArgumentError: bad variant. Please report it."],
-          [:warn, "Satee flags could not be refreshed. Serving the flags last loaded."]
+          [:error, "The Satee provider failed while taking the flags, which is a defect in it: ArgumentError: bad variant. Please report it."]
         ])
       end
     end
@@ -684,8 +751,7 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
         clock.advance(5)
 
         expect(logger.lines).to eq([
-          [:error, "The Satee provider failed while requesting the flags, which is a defect in it: Symbol: not a transport result. Please report it."],
-          [:warn, "Satee flags could not be refreshed. Serving the flags last loaded."]
+          [:error, "The Satee provider failed while requesting the flags, which is a defect in it: Symbol: not a transport result. Please report it."]
         ])
       end
     end
@@ -697,8 +763,7 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
         clock.advance(5)
 
         expect(logger.lines).to eq([
-          [:error, "The Satee provider failed while requesting the flags, which is a defect in it: NoMethodError: undefined method 'bytesize' for nil. Please report it."],
-          [:warn, "Satee flags could not be refreshed. Serving the flags last loaded."]
+          [:error, "The Satee provider failed while requesting the flags, which is a defect in it: NoMethodError: undefined method 'bytesize' for nil. Please report it."]
         ])
       end
     end
@@ -747,6 +812,16 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
       expect(requests).to eq(['"r42"', '"r42"'])
       expect(events_since).to eq([["PROVIDER_READY", {}]])
       expect(revisions).to eq([42, 43])
+    end
+
+    it "does not turn stale when the bound passes in error" do
+      load_flags
+      transport.break_with(NoMethodError.new("undefined method 'call' for nil"))
+      clock.advance(5)
+      expect(events_since).to eq([["PROVIDER_ERROR", {error_code: "GENERAL"}]])
+
+      clock.advance(120)
+      expect(events).to be_empty
     end
 
     it "retries every second during startup, and still ends startup on time" do
@@ -846,8 +921,16 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
       next_request_after(30)
     end
 
-    context "when the stale handler takes a while" do
-      let(:on_event) { ->(event, _details) { clock.skew_wall(10) if event == "PROVIDER_STALE" } }
+    context "when the logger takes a while" do
+      let(:logger) do
+        wall = clock
+        RecordingLogger.new.tap do |slow|
+          slow.define_singleton_method(:debug) do |message|
+            wall.skew_wall(10)
+            super(message)
+          end
+        end
+      end
 
       it "measures the date from when the response finished" do
         load_flags

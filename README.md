@@ -89,12 +89,17 @@ The provider never takes your app down. It keeps the last flags it loaded and ke
 | What happens                                    | Flags served                     | Status  | Logged                         |
 | ----------------------------------------------- | -------------------------------- | ------- | ------------------------------ |
 | Flags do not load within 5 seconds of startup   | your defaults                    | `ERROR` | error, then info on recovery   |
-| A poll fails after flags loaded                 | the flags last loaded            | `STALE` | warn, then info on recovery    |
+| No poll succeeds for a while after flags loaded (below) | the flags last loaded      | `STALE` | warn, then info on recovery    |
 | Satee answers `404` or `403` for the key        | the flags last loaded, if any    | `ERROR` | error naming the key's last four characters, then info on recovery |
-| A poll after flags loaded brings a file the provider cannot use | the flags last loaded | `STALE` | warn |
+| A poll after flags loaded brings a file the provider cannot use | the flags last loaded | unchanged | warn |
 | An exception that is not a `StandardError` ends polling | the flags last loaded, if any | `ERROR` | error |
 | A forked child cannot start polling             | the flags its parent held, if any | `ERROR` | error                          |
 
+- One failed poll changes nothing. The provider turns `STALE` from `READY` once its flags are older than
+  `poll_interval` + 60 seconds (or `poll_interval` if that is longer) + 15 seconds: 80 seconds at the default
+  `poll_interval`. The flags' age counts from the end of the last poll that brought a file it accepted or a `304`, so
+  a failed poll or a file the provider cannot use doesn't reset it. The provider doesn't wait for a poll to finish to
+  notice. A provider in `ERROR` stays in `ERROR`.
 - During startup a failed request is retried every second.
 - After a `404` or `403`, polling slows to once a minute, or to `poll_interval` if that is longer, until the key works
   again. A key that starts working needs no restart.

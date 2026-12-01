@@ -44,6 +44,7 @@ module Satee
         @request_deadline: time?
         @next_poll: time?
         @poll_after: time?
+        @stale_deadline: time?
 
         def initialize: (transport: _Transport, clock: _Clock, poll_interval: Integer | Float, on_flags: ^(FlagFile) -> void, on_event: ^(String, Hash[Symbol, untyped]) -> void, log: Log) -> void
 
@@ -77,6 +78,10 @@ module Satee
 
         def finish: (Transport::result? result) -> void
 
+        def stale_at: (time finished) -> time
+
+        def key_error_backoff: () -> (Integer | Float)
+
         def delay: (outcome outcome, Integer | Float usual, (Integer | Float)? wait) -> (Integer | Float)
 
         def retry_wait: (Transport::result? result) -> (Integer | Float)?
@@ -92,6 +97,8 @@ module Satee
         def succeed: () -> outcome
 
         def fail_poll: (?String? reason) -> outcome
+
+        def go_stale: () -> void
 
         def refuse: (Integer code) -> outcome
 
