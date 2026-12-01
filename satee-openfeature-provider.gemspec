@@ -9,7 +9,7 @@ Gem::Specification.new do |spec|
   spec.email = ["registry@satee.dev"]
 
   spec.summary = "OpenFeature provider for Satee feature flags"
-  spec.homepage = "https://github.com/satee-dev/openfeature-provider-ruby"
+  spec.homepage = "https://github.com/satee-dev/satee-openfeature-provider-ruby"
   spec.license = "MIT"
   spec.required_ruby_version = ">= 3.4"
 

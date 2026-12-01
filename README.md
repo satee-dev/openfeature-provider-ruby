@@ -209,7 +209,7 @@ bundle exec steep check
 
 `bundle exec rake` runs Standard, RSpec and Steep in one go, once the RBS collection is installed.
 
-`spec/conformance` is the [Satee provider conformance suite](https://github.com/satee-dev/openfeature-provider-conformance),
+`spec/conformance` is the [Satee provider conformance suite](https://github.com/satee-dev/satee-openfeature-provider-conformance),
 pinned to one commit. Every check in it runs as part of RSpec.
 
 ### Live check

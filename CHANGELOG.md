@@ -1,1 +1,1 @@
-Release notes are on [GitHub Releases](https://github.com/satee-dev/openfeature-provider-ruby/releases).
+Release notes are on [GitHub Releases](https://github.com/satee-dev/satee-openfeature-provider-ruby/releases).
