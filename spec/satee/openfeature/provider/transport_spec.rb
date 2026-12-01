@@ -10,8 +10,8 @@ RSpec.describe Satee::OpenFeature::Provider::Transport do
 
   after { server.close }
 
-  def get(etag: nil)
-    transport.get(etag:) { |result| results << result }
+  def get(etag: nil, unwanted_etag: nil)
+    transport.get(etag:, unwanted_etag:) { |result| results << result }
   end
 
   def result
@@ -42,6 +42,38 @@ RSpec.describe Satee::OpenFeature::Provider::Transport do
     get
 
     expect(result).to have_attributes(status: 304, body: "")
+  end
+
+  context "with an unwanted ETag" do
+    it "answers a 200 that carries it without reading the body, and closes the connection" do
+      server.announce_body(100, {"ETag" => '"broken"'})
+      get(etag: '"r42"', unwanted_etag: '"broken"')
+
+      expect(result).to eq(described_class::Unread.new)
+      expect(server.next_hang_up(timeout: 1)).to be(true)
+    end
+
+    it "still sends the ETag it is given as If-None-Match" do
+      server.answer(304, {"ETag" => '"r42"'})
+      get(etag: '"r42"', unwanted_etag: '"broken"')
+
+      expect(server.next_request.headers).to include("if-none-match" => '"r42"')
+      expect(result).to have_attributes(status: 304)
+    end
+
+    it "reads a 200 with another ETag" do
+      server.answer(200, {"ETag" => '"r43"'}, "{}")
+      get(unwanted_etag: '"broken"')
+
+      expect(result).to eq(described_class::Response.new(status: 200, etag: '"r43"', body: "{}", retry_after: nil))
+    end
+
+    it "reads a 200 without an ETag" do
+      server.answer(200, {}, "{}")
+      get(unwanted_etag: '"broken"')
+
+      expect(result).to have_attributes(status: 200, body: "{}")
+    end
   end
 
   it "passes Retry-After through unparsed" do

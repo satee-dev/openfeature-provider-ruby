@@ -17,6 +17,10 @@ module Satee
           def self.new: (error_class: Class) -> Failure
         end
 
+        class Unread
+          def self.new: () -> Unread
+        end
+
         MAX_BODY_BYTES: Integer
         COMPRESSED: Array[String]
 
@@ -26,9 +30,12 @@ module Satee
         class BodyTooSlow < StandardError
         end
 
+        class Unwanted < StandardError
+        end
+
         NETWORK_ERRORS: Array[singleton(StandardError)]
 
-        type result = Response | Failure | Provider::Defect
+        type result = Response | Unread | Failure | Provider::Defect
 
         @uri: URI::HTTP
         @user_agent: String
@@ -36,11 +43,11 @@ module Satee
 
         def initialize: (URI::HTTP uri, user_agent: String, ?timeout: Float | Integer) -> void
 
-        def get: (etag: String?) { (result) -> void } -> Thread
+        def get: (etag: String?, ?unwanted_etag: String?) { (result) -> void } -> Thread
 
         private
 
-        def fetch: (Hash[String, String] headers) -> result
+        def fetch: (Hash[String, String] headers, String? unwanted_etag) -> result
 
         def read_body: (Net::HTTPResponse response, Float deadline) -> String
 

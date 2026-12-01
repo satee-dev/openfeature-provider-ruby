@@ -385,6 +385,77 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
     end
   end
 
+  describe "a file served again after it was rejected" do
+    def rejection_reason
+      logger.lines.filter_map { |_, line| line[/\ASatee sent a flag file this provider cannot use: (.*)\. Keeping/, 1] }.last
+    end
+
+    it "is not read: the poll fails quietly with the reason it was rejected for" do
+      load_flags
+      transport.serve_file("{", etag: '"broken"')
+      clock.advance(5)
+      reason = rejection_reason
+      seen = logger.lines.size
+
+      clock.advance(5)
+      expect(logger.lines.drop(seen)).to eq([[:debug, "Satee flag poll failed: the same file was rejected again: #{reason}."]])
+      expect(events).to eq([["PROVIDER_STALE", {}]])
+    end
+
+    it "keeps asking with the ETag of the file it holds" do
+      load_flags
+      transport.serve_file(flag_file(41), etag: '"r41"')
+      clock.advance(10)
+
+      expect(requests).to eq(['"r42"', '"r42"'])
+    end
+
+    it "is not read while network failures, timeouts, other statuses and 304s come in between" do
+      load_flags
+      transport.serve_file(flag_file(41), etag: '"r41"')
+      clock.advance(5)
+      reason = rejection_reason
+      transport.serve_status(500)
+      clock.advance(5)
+      transport.fail_with(Errno::ECONNREFUSED)
+      clock.advance(5)
+      transport.hang
+      clock.advance(10)
+      transport.serve_file(flag_file(42), etag: '"r42"')
+      clock.advance(5)
+      seen = logger.lines.size
+
+      transport.serve_file(flag_file(41), etag: '"r41"')
+      clock.advance(5)
+      expect(logger.lines.drop(seen)).to eq([
+        [:debug, "Satee flag poll failed: the same file was rejected again: #{reason}."],
+        [:warn, "Satee flags could not be refreshed. Serving the flags last loaded."]
+      ])
+    end
+
+    it "is read when it has another ETag" do
+      load_flags
+      transport.serve_file("{", etag: '"broken"')
+      clock.advance(5)
+      transport.serve_file(flag_file(43), etag: '"r43"')
+      clock.advance(5)
+
+      expect(revisions).to eq([42, 43])
+    end
+
+    context "when the provider failed to take it" do
+      let(:on_flags) { ->(flag_file) { (flag_file.revision > 42) ? raise(ArgumentError, "bad variant") : revisions << flag_file.revision } }
+
+      it "is read again" do
+        load_flags
+        transport.serve_file(flag_file(43), etag: '"r43"')
+        clock.advance(10)
+
+        expect(logger.lines.count { |level, line| level == :error && line.include?("bad variant") }).to eq(2)
+      end
+    end
+  end
+
   describe "logging" do
     def logs
       logger.take_categories
@@ -476,7 +547,7 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
       expect(logs).to eq([[:error, "request-refused"]])
     end
 
-    it "logs file-rejected once for each ETag rejected since the last success, whatever fails in between" do
+    it "logs file-rejected once for the latest rejected file, whatever fails in between" do
       load_flags
       transport.serve_file("{", etag: '"broken"')
       clock.advance(5)
@@ -484,10 +555,12 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
       clock.advance(5)
       expect(logs).to be_empty
 
-      transport.serve_file(flag_file(41), etag: '"r41"')
+      transport.serve_status(500)
       clock.advance(5)
-      expect(logs).to eq([[:warn, "file-rejected"]])
-
+      transport.fail_with(Errno::ECONNREFUSED)
+      clock.advance(5)
+      transport.hang
+      clock.advance(10)
       transport.serve_file("{", etag: '"broken"')
       clock.advance(5)
       expect(logs).to be_empty
@@ -500,20 +573,66 @@ RSpec.describe Satee::OpenFeature::Provider::Poller do
       expect(logs).to be_empty
     end
 
-    {"a 304 for the held file" => -> { transport.serve_file(flag_file(42), etag: '"r42"') },
-     "a new file" => -> { transport.serve_file(flag_file(43), etag: '"r43"') }}.each do |success, serve_success|
-      it "logs file-rejected again for the same ETag after #{success}" do
-        load_flags
-        transport.serve_file("{", etag: '"broken"')
-        clock.advance(5)
-        instance_exec(&serve_success)
-        clock.advance(5)
-        expect(logs).to eq([[:warn, "file-rejected"], [:warn, "stale"], [:info, "recovered"]])
+    it "logs file-rejected again for a file rejected before the latest one" do
+      load_flags
+      transport.serve_file("{", etag: '"broken"')
+      clock.advance(5)
+      transport.serve_file(flag_file(41), etag: '"r41"')
+      clock.advance(5)
+      expect(logs).to eq([[:warn, "file-rejected"], [:warn, "stale"], [:warn, "file-rejected"]])
 
-        transport.serve_file("{", etag: '"broken"')
-        clock.advance(5)
-        expect(logs).to eq([[:warn, "file-rejected"], [:warn, "stale"]])
-      end
+      transport.serve_file("{", etag: '"broken"')
+      clock.advance(5)
+      expect(logs).to eq([[:warn, "file-rejected"]])
+    end
+
+    it "logs file-rejected again for the same ETag after a new file loads" do
+      load_flags
+      transport.serve_file("{", etag: '"broken"')
+      clock.advance(5)
+      transport.serve_file(flag_file(43), etag: '"r43"')
+      clock.advance(5)
+      expect(logs).to eq([[:warn, "file-rejected"], [:warn, "stale"], [:info, "recovered"]])
+
+      transport.serve_file("{", etag: '"broken"')
+      clock.advance(5)
+      expect(logs).to eq([[:warn, "file-rejected"], [:warn, "stale"]])
+    end
+
+    it "logs file-rejected once for the same ETag across a 304 for the held file" do
+      load_flags
+      transport.serve_file("{", etag: '"broken"')
+      clock.advance(5)
+      transport.serve_file(flag_file(42), etag: '"r42"')
+      clock.advance(5)
+      expect(logs).to eq([[:warn, "file-rejected"], [:warn, "stale"], [:info, "recovered"]])
+
+      transport.serve_file("{", etag: '"broken"')
+      clock.advance(5)
+      expect(logs).to eq([[:warn, "stale"]])
+    end
+
+    it "logs file-rejected once for a file without an ETag rejected twice in a row for the same reason" do
+      load_flags
+      transport.serve_file("{", etag: nil)
+      clock.advance(10)
+      expect(logs).to eq([[:warn, "file-rejected"], [:warn, "stale"]])
+
+      transport.serve_file("[]", etag: nil)
+      clock.advance(5)
+      transport.serve_file("{", etag: nil)
+      clock.advance(5)
+      expect(logs).to eq([[:warn, "file-rejected"], [:warn, "file-rejected"]])
+    end
+
+    it "logs file-rejected for a file without an ETag that fails for the reason a file with one did" do
+      load_flags
+      transport.serve_file("{", etag: '"broken"')
+      clock.advance(5)
+      transport.serve_file("{", etag: nil)
+      clock.advance(5)
+
+      expect(logs).to eq([[:warn, "file-rejected"], [:warn, "stale"], [:warn, "file-rejected"]])
     end
 
     it "logs file-rejected once for a file rejected on every try during startup" do

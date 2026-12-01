@@ -2,7 +2,7 @@ module Satee
   module OpenFeature
     class Provider
       interface _Transport
-        def get: (etag: String?) { (Transport::result) -> void } -> void
+        def get: (etag: String?, unwanted_etag: String?) { (Transport::result) -> void } -> void
       end
 
       class Poller
@@ -15,6 +15,13 @@ module Satee
         KEY_ERROR_INTERVAL: Integer
         IMF_FIXDATE: Regexp
 
+        class Rejection
+          attr_reader etag: String?
+          attr_reader reason: String
+
+          def self.new: (etag: String?, reason: String) -> Rejection
+        end
+
         @transport: _Transport
         @clock: _Clock
         @poll_interval: Integer | Float
@@ -22,7 +29,7 @@ module Satee
         @on_event: ^(String, Hash[Symbol, untyped]) -> void
         @log: Log
         @error_reason: Integer?
-        @rejected_etags: Set[String]
+        @rejection: Rejection?
         @status: :not_ready | :ready | :stale | :error
         @flag_file: FlagFile?
         @etag: String?

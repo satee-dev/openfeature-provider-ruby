@@ -42,8 +42,8 @@ class HttpServer
     @answers << :cut_off
   end
 
-  def announce_body(length)
-    @answers << [:announce, length]
+  def announce_body(length, headers = {})
+    @answers << [:announce, length, headers]
   end
 
   # With gzip, the dripped bytes extend a file name in the gzip header, which decodes to nothing.
@@ -93,8 +93,9 @@ class HttpServer
     in :hang then sleep
     in :not_http then socket.write("SSH-2.0-OpenSSH_9.6\r\n\r\n")
     in :cut_off then socket.write("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{") && socket.close
-    in [:announce, length]
-      socket.write("HTTP/1.1 200 OK\r\nContent-Length: #{length}\r\n\r\n")
+    in [:announce, length, headers]
+      lines = headers.map { |name, value| "#{name}: #{value}\r\n" }
+      socket.write("HTTP/1.1 200 OK\r\n#{lines.join}Content-Length: #{length}\r\n\r\n")
       socket.read
       @hang_ups << true
     in [:drip, length, every, gzip]

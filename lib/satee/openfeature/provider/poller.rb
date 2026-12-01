@@ -15,6 +15,9 @@ module Satee
         IMF_FIXDATE = /\A(Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT\z/
         private_constant :STARTUP_WAIT, :STARTUP_RETRY, :REQUEST_TIMEOUT, :KEY_ERROR_INTERVAL, :IMF_FIXDATE
 
+        Rejection = Data.define(:etag, :reason)
+        private_constant :Rejection
+
         def initialize(transport:, clock:, poll_interval:, on_flags:, on_event:, log:)
           @transport = transport
           @clock = clock
@@ -24,7 +27,7 @@ module Satee
           @log = log
           @status = :not_ready
           @error_reason = nil
-          @rejected_etags = Set.new
+          @rejection = nil
           @flag_file = nil
           @etag = nil
           @request_id = 0
@@ -158,7 +161,7 @@ module Satee
           id = @request_id += 1
           @next_poll = nil
           @request_deadline = @clock.now + REQUEST_TIMEOUT
-          @transport.get(etag: @etag) { |result| @mailbox.push([:response, id, result]) }
+          @transport.get(etag: @etag, unwanted_etag: @rejection&.etag) { |result| @mailbox.push([:response, id, result]) }
         end
 
         def finish(result)
@@ -209,6 +212,8 @@ module Satee
           case result
           in Transport::Response[status: 200, body:, etag:]
             accept(body, etag)
+          in Transport::Unread if (rejection = @rejection)
+            fail_poll("the same file was rejected again: #{rejection.reason}")
           in Transport::Response[status: 304] if @flag_file
             succeed
           in Transport::Response[status: 404 | 403 => code]
@@ -243,6 +248,7 @@ module Satee
           end
           @flag_file = flag_file
           @etag = etag
+          @rejection = nil
           outcome = succeed
           changed = held && flag_file.changed_keys(held)
           if changed&.any?
@@ -253,19 +259,20 @@ module Satee
           reject(etag, e.message)
         end
 
-        # A file served again under an ETag already rejected since the last success is not logged as rejected again.
+        # Files are published one after another, so only the latest rejected one can be served again. Without an ETag
+        # to tell files apart, the same reason twice in a row is taken as the same file.
         def reject(etag, reason)
-          if etag && @rejected_etags.include?(etag)
+          rejection = Rejection.new(etag:, reason:)
+          if etag.nil? && rejection == @rejection
             @log.poll_failed("the same file was rejected again: #{reason}")
           else
             @log.file_rejected(reason)
-            @rejected_etags << etag if etag
+            @rejection = rejection
           end
           fail_poll
         end
 
         def succeed
-          @rejected_etags.clear
           unless @status == :ready
             @log.recovered unless @status == :not_ready
             @error_reason = nil

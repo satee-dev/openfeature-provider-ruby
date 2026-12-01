@@ -5,6 +5,7 @@
 class FakeTransport
   Response = Satee::OpenFeature::Provider::Transport::Response
   Failure = Satee::OpenFeature::Provider::Transport::Failure
+  Unread = Satee::OpenFeature::Provider::Transport::Unread
 
   attr_reader :etags, :uri, :user_agent
 
@@ -58,14 +59,21 @@ class FakeTransport
     @held.shift.call(Response.new(status: 200, etag:, body:, retry_after: nil))
   end
 
-  def get(etag:, &on_finish)
+  def get(etag:, unwanted_etag: nil, &on_finish)
     @etags << etag
     return @held << on_finish unless @answer
 
-    on_finish.call(@answer.call(etag))
+    on_finish.call(unread(@answer.call(etag), unwanted_etag))
   end
 
   private
+
+  def unread(result, unwanted_etag)
+    case result
+    in Response[status: 200, etag:] if unwanted_etag && etag == unwanted_etag then Unread.new
+    else result
+    end
+  end
 
   # A callable retry_after is read when the response is sent.
   def status_response(status, retry_after: nil)
