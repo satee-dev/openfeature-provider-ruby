@@ -58,12 +58,72 @@ the key, the path ID or the flag file URL; a line names the key only by its last
 Every Satee flag is boolean. Reading a flag is a lookup in memory. Once flags have loaded:
 
 - A flag returns the value of its default variant, `on` (`true`) or `off` (`false`), with the reason `STATIC`.
+- A flag rolled out to a share of users returns `on` or `off` by the targeting key you pass, with the reason
+  `TARGETING_MATCH`, or `off` with the reason `DEFAULT` without one. See [Percentage rollouts](#percentage-rollouts).
 - A flag that is not held returns the default you passed, with the error code `FLAG_NOT_FOUND`.
 - A disabled flag returns the default you passed, with the reason `DISABLED` and no error code.
 - Reading an enabled flag with a getter other than `fetch_boolean_value` or `fetch_boolean_details` returns the default
   you passed, with the error code `TYPE_MISMATCH`.
 
 Before any flags have loaded, every flag returns the default you passed, with the error code `PROVIDER_NOT_READY`.
+
+## Percentage rollouts
+
+A flag can be on for a share of your users, such as 10%. Pass a stable ID for the user, such as their account ID, as
+the targeting key:
+
+```ruby
+context = OpenFeature::SDK::EvaluationContext.new(targeting_key: user.id.to_s)
+flags.fetch_boolean_value(flag_key: "new-checkout", default_value: false, evaluation_context: context)
+```
+
+The provider hashes the flag key together with the targeting key into one of 100 buckets, and the flag is on for the
+keys whose bucket is below the share. It works this out in memory, with no request. So:
+
+- It is sticky. The same targeting key always gets the same answer for a flag, in every process, and in every Satee
+  provider, whatever its language.
+- Raising the share keeps every user who already had the flag on and adds more. Lowering it only turns users off.
+- Each flag buckets on its own. Two flags at 10% are on for two different sets of users, not the same 10%.
+- A rollout is close to N%, not exactly N%. Each key lands in a bucket by its hash, so of 10,000 users at 10%, about
+  1,000 get the flag. With fewer users the count strays further.
+
+The targeting key is hashed as its UTF-8 bytes, exactly as given. It isn't trimmed, case-folded or
+Unicode-normalized, so `User-1` and `user-1` are two users. A key in another encoding is converted to UTF-8 first, so
+the same text gets the same answer whatever encoding it is held in. A binary (`ASCII-8BIT`) key's bytes are read as
+UTF-8. A key that is not valid text in its encoding counts as missing.
+
+### Without a targeting key
+
+When the targeting key is missing, empty or not a string, a rolled-out flag returns `false`, the `off` variant, with
+the reason `DEFAULT` and no error code, whatever default you passed. A number is not a string, so pass a numeric ID
+with `to_s`. The flag doesn't return an error here because OpenFeature replaces the value with your default on an
+error: a caller passing `default_value: true` would then turn a 10% rollout on for every request without a key.
+
+Satee writes a flag at 0% as off and at 100% as on for everyone, so going from 99% to 100% turns the flag on for
+callers without a key too.
+
+### Rails
+
+Pass the signed-in user's ID with every read. Signed-out visitors have no key, so they get `off`:
+
+```ruby
+class ApplicationController < ActionController::Base
+  helper_method :feature_enabled?
+
+  private
+
+  def feature_enabled?(flag_key)
+    context = OpenFeature::SDK::EvaluationContext.new(targeting_key: current_user&.id&.to_s)
+    OpenFeature::SDK.build_client.fetch_boolean_value(flag_key:, default_value: false, evaluation_context: context)
+  end
+end
+```
+
+### Older releases
+
+This release reads the `/v2/` flag file, which carries rollouts. Releases before it read the `/v1/` file, which Satee
+still publishes. They keep working, but they see a rolled-out flag as off for everyone. Upgrade every app that reads
+a rolled-out flag.
 
 ## Polling and changes
 
@@ -80,7 +140,7 @@ OpenFeature::SDK.add_handler(OpenFeature::SDK::ProviderEvent::PROVIDER_CONFIGURA
 ```
 
 A key counts as changed when it was added or removed, was enabled or disabled, or is enabled and its default variant
-changed.
+changed, its rollout share changed, or it was rolled out or its rollout ended.
 
 ## When Satee is down
 
