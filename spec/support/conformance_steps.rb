@@ -133,9 +133,8 @@ module ConformanceSteps
     /\A(?:#{pattern.delete_prefix("^").delete_suffix("$")})\z/
   end
 
-  # A context is passed only when the step names a targeting key, so a step without one has no context at all.
   def evaluation_context(step)
-    OpenFeature::SDK::EvaluationContext.new(targeting_key: step.fetch("targetingKey")) if step.key?("targetingKey")
+    step.key?("targetingKey") ? OpenFeature::SDK::EvaluationContext.new(targeting_key: step.fetch("targetingKey")) : OpenFeature::SDK::EvaluationContext.new
   end
 
   def evaluate(step)

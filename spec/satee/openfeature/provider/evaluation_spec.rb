@@ -90,11 +90,13 @@ RSpec.describe Satee::OpenFeature::Provider, "evaluation" do
         .to have_attributes(value: false, variant: "off", reason: "TARGETING_MATCH", error_code: nil)
     end
 
-    it "keeps a key on when the share is raised" do
+    it "keeps a key on when the share is raised, and adds more" do
       hold("rollout-4" => rollout(10))
+      at_ten = %w[user-00040 user-00062 user-00085].map { |key| details(key).value }
       hold({"rollout-4" => rollout(50)}, 2)
+      at_fifty = %w[user-00040 user-00062 user-00085].map { |key| details(key).value }
 
-      expect([details("user-00040").value, details("user-00062").value, details("user-00085").value]).to eq([true, true, false])
+      expect([at_ten, at_fifty]).to eq([[true, false, false], [true, true, false]])
     end
 
     it "buckets a key held in another encoding by its text" do
@@ -125,7 +127,7 @@ RSpec.describe Satee::OpenFeature::Provider, "evaluation" do
     it "serves the caller's default with the reason DISABLED when disabled" do
       hold("rollout-4" => rollout(100, state: "DISABLED"))
 
-      expect(details("user-00040", default_value: false)).to have_attributes(value: false, variant: nil, reason: "DISABLED")
+      expect(details("user-00040", default_value: false)).to have_attributes(value: false, variant: nil, reason: "DISABLED", error_code: nil)
     end
 
     it "serves the caller's default with TYPE_MISMATCH when read as another type" do

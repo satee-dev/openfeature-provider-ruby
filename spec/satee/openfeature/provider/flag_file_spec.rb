@@ -212,9 +212,11 @@ RSpec.describe Satee::OpenFeature::Provider::FlagFile do
       }
       plain = {"state" => "ENABLED", "variants" => {"on" => true, "off" => false}, "defaultVariant" => "off"}
       before = parse("metadata" => {"revision" => 1},
-        "flags" => {"raised" => rollout.call(10), "kept" => rollout.call(50), "started" => plain, "ended" => rollout.call(10)})
+        "flags" => {"raised" => rollout.call(10), "kept" => rollout.call(50), "started" => plain, "ended" => rollout.call(10),
+                    "paused" => rollout.call(10, "DISABLED")})
       after = parse("metadata" => {"revision" => 2},
-        "flags" => {"raised" => rollout.call(50), "kept" => rollout.call(50), "started" => rollout.call(10), "ended" => plain})
+        "flags" => {"raised" => rollout.call(50), "kept" => rollout.call(50), "started" => rollout.call(10), "ended" => plain,
+                    "paused" => rollout.call(50, "DISABLED")})
 
       expect(after.changed_keys(before)).to contain_exactly("raised", "started", "ended")
     end

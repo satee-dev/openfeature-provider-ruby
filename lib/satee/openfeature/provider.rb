@@ -138,8 +138,8 @@ module Satee
         key = TargetingKey.utf8(targeting_key)
         return ResolutionDetails.new(value: false, variant: "off", reason: Reason::DEFAULT) unless key
 
-        variant = (Bucket.of(flag_key, key) < share) ? "on" : "off"
-        ResolutionDetails.new(value: variant == "on", variant:, reason: Reason::TARGETING_MATCH)
+        on = Bucket.of(flag_key, key) < share
+        ResolutionDetails.new(value: on, variant: on ? "on" : "off", reason: Reason::TARGETING_MATCH)
       end
 
       def error(default_value, code, message)

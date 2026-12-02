@@ -54,16 +54,20 @@ module Satee
           Flag.new(enabled:, variant:, share:)
         end
 
-        # The only targeting a flag may have, written in exactly one way, so no other JSON Logic from a file ever runs.
+        # The one targeting a flag may have, written in exactly one way, so every provider evaluates a flag the same way
+        # or refuses its file.
         def self.parse_share(flag, definition)
           targeting = definition["targeting"]
-          case targeting.is_a?(Hash) && targeting.keys == ["fractional"] && targeting["fractional"]
-          in [["on", Integer => share], ["off", Integer => rest]] if share >= 0 && rest >= 0 && share + rest == 100
-            raise InvalidFlagFile, "#{flag} has targeting but a defaultVariant other than \"off\"" unless definition["defaultVariant"] == "off"
-            share
-          else
-            raise InvalidFlagFile, "#{flag} has targeting other than a rollout to a share of users"
+          buckets = targeting["fractional"] if targeting.is_a?(Hash) && targeting.keys == ["fractional"]
+          share =
+            case buckets
+            in [["on", Integer => on], ["off", Integer => off]] if on >= 0 && off >= 0 && on + off == 100 then on
+            else raise InvalidFlagFile, "#{flag} has targeting other than a rollout to a share of users"
+            end
+          unless definition["defaultVariant"] == "off"
+            raise InvalidFlagFile, "#{flag} has targeting but a defaultVariant other than \"off\""
           end
+          share
         end
         private_class_method :parse_flag, :parse_share, :new
 

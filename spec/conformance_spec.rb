@@ -65,11 +65,10 @@ RSpec.describe "Satee provider conformance suite" do
     many_keys = ConformanceSteps.read("vectors/rollout-10000.json")
 
     def boolean_details(flag, default_value, targeting_key: :none)
-      evaluation_context = OpenFeature::SDK::EvaluationContext.new(targeting_key:) unless targeting_key == :none
+      evaluation_context = (targeting_key == :none) ? OpenFeature::SDK::EvaluationContext.new : OpenFeature::SDK::EvaluationContext.new(targeting_key:)
       client.fetch_boolean_details(flag_key: flag, default_value:, evaluation_context:)
     end
 
-    # Each evaluation is named as ONBOARDING.md names it, and every mismatch is reported, not only the first.
     def expect_rollout(file, flag, share, vectors, keyless)
       mismatches = vectors.filter_map do |name, targeting_key, variant|
         expected = {value: variant == "on", variant:, reason: "TARGETING_MATCH", error_code: nil}
