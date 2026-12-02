@@ -2,9 +2,6 @@ Release notes are on [GitHub Releases](https://github.com/satee-dev/satee-openfe
 
 ## Unreleased
 
-Release only once `flags.satee.dev` serves `/v2/` files and production has them: until then this release gets a `404`
-for every key, reports `ERROR` and serves only your defaults.
-
 ### Added
 
 - **Percentage rollouts.** A flag rolled out to a share of users is on for the targeting keys whose bucket is below
@@ -21,6 +18,5 @@ for every key, reports `ERROR` and serves only your defaults.
 
 - **Reads the `/v2/` flag file** instead of `/v1/`. Releases before this one keep working on the `/v1/` file, but see a
   rolled-out flag as off for everyone.
-- A flag file whose flag has any `targeting` other than a rollout to a share of users is still rejected as a whole.
 
 Passes the Satee provider conformance suite v0.6.0.

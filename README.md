@@ -57,7 +57,7 @@ the key, the path ID or the flag file URL; a line names the key only by its last
 
 Every Satee flag is boolean. Reading a flag is a lookup in memory. Once flags have loaded:
 
-- A flag returns the value of its default variant, `on` (`true`) or `off` (`false`), with the reason `STATIC`.
+- A flag that is not rolled out returns the value of its default variant, `on` (`true`) or `off` (`false`), with the reason `STATIC`.
 - A flag rolled out to a share of users returns `on` or `off` by the targeting key you pass, with the reason
   `TARGETING_MATCH`, or `off` with the reason `DEFAULT` without one. See [Percentage rollouts](#percentage-rollouts).
 - A flag that is not held returns the default you passed, with the error code `FLAG_NOT_FOUND`.
@@ -94,7 +94,7 @@ UTF-8. A key that is not valid text in its encoding counts as missing.
 
 ### Without a targeting key
 
-When the targeting key is missing, empty or not a string, a rolled-out flag returns `false`, the `off` variant, with
+When the targeting key is missing, empty, not a string or not valid text, a rolled-out flag returns `false`, the `off` variant, with
 the reason `DEFAULT` and no error code, whatever default you passed. A number is not a string, so pass a numeric ID
 with `to_s`. The flag doesn't return an error here because OpenFeature replaces the value with your default on an
 error: a caller passing `default_value: true` would then turn a 10% rollout on for every request without a key.
@@ -121,7 +121,7 @@ end
 
 ### Older releases
 
-This release reads the `/v2/` flag file, which carries rollouts. Releases before it read the `/v1/` file, which Satee
+The provider reads the `/v2/` flag file, which carries rollouts. Older releases read the `/v1/` file, which Satee
 still publishes. They keep working, but they see a rolled-out flag as off for everyone. Upgrade every app that reads
 a rolled-out flag.
 
@@ -279,21 +279,24 @@ pinned to one commit. Every check in it runs as part of RSpec.
 
 ### Live check
 
-Before a release, the owner checks the provider against `flags.satee.dev` with a real server key and a flag that
-exists and is enabled in that project. From a checkout:
+Before a release, the owner checks the provider against `flags.satee.dev` with a real server key, once with a flag
+that is enabled and not rolled out in that project, and once with a rolled-out flag and a targeting key. From a
+checkout:
 
 ```sh
 SATEE_SDK_KEY=<server key> bundle exec ruby -Ilib -e '
   require "satee/openfeature/provider"
   OpenFeature::SDK.configure { |config| config.set_provider_and_wait(Satee::OpenFeature::Provider.new) }
-  details = OpenFeature::SDK.build_client.fetch_boolean_details(flag_key: ARGV.fetch(0), default_value: false)
+  context = OpenFeature::SDK::EvaluationContext.new(targeting_key: ARGV[1])
+  details = OpenFeature::SDK.build_client.fetch_boolean_details(flag_key: ARGV.fetch(0), default_value: false, evaluation_context: context)
   puts [details.value, details.variant, details.reason, details.error_code].inspect
   OpenFeature::SDK.shutdown
-' <flag key>
+' <flag key> [targeting key]
 ```
 
 It passes when it prints the flag's value and variant with the reason `"STATIC"` and no error code, for example
-`[true, "on", "STATIC", nil]`. Change the flag in Satee and run it again: the new value shows.
+`[true, "on", "STATIC", nil]`, and for the rolled-out flag with the reason `"TARGETING_MATCH"`, for example
+`[false, "off", "TARGETING_MATCH", nil]`. Change the flag in Satee and run it again: the new value shows.
 
 ## License
 
