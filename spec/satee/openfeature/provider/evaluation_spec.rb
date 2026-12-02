@@ -71,6 +71,74 @@ RSpec.describe Satee::OpenFeature::Provider, "evaluation" do
     end
   end
 
+  describe "a rolled-out flag" do
+    # rollout-4 puts user-00040 in bucket 0, user-00062 in bucket 10 and user-00085 in bucket 99, in every provider.
+    def rollout(share, state: "ENABLED")
+      flag("off", state:).merge("targeting" => {"fractional" => [["on", share], ["off", 100 - share]]})
+    end
+
+    def details(targeting_key, default_value: false, flag_key: "rollout-4")
+      client.fetch_boolean_details(flag_key:, default_value:,
+        evaluation_context: OpenFeature::SDK::EvaluationContext.new(targeting_key:))
+    end
+
+    it "is on for a targeting key whose bucket is below the share, and off otherwise" do
+      hold("rollout-4" => rollout(10))
+
+      expect(details("user-00040")).to have_attributes(value: true, variant: "on", reason: "TARGETING_MATCH", error_code: nil)
+      expect(details("user-00062", default_value: true))
+        .to have_attributes(value: false, variant: "off", reason: "TARGETING_MATCH", error_code: nil)
+    end
+
+    it "keeps a key on when the share is raised, and adds more" do
+      hold("rollout-4" => rollout(10))
+      at_ten = %w[user-00040 user-00062 user-00085].map { |key| details(key).value }
+      hold({"rollout-4" => rollout(50)}, 2)
+      at_fifty = %w[user-00040 user-00062 user-00085].map { |key| details(key).value }
+
+      expect([at_ten, at_fifty]).to eq([[true, false, false], [true, true, false]])
+    end
+
+    it "buckets a key held in another encoding by its text" do
+      hold("rollout-4" => rollout(50))
+
+      expect(details("user-00040".encode(Encoding::UTF_16LE)).variant).to eq("on")
+    end
+
+    {
+      "no evaluation context" => :none,
+      "no targeting key" => nil,
+      "an empty targeting key" => "",
+      "a numeric targeting key" => 40,
+      "a targeting key that is not valid UTF-8" => "user-\xff"
+    }.each do |description, targeting_key|
+      it "is off with the reason DEFAULT and no error for #{description}, whatever the caller's default" do
+        hold("rollout-4" => rollout(100))
+
+        result = if targeting_key == :none
+          client.fetch_boolean_details(flag_key: "rollout-4", default_value: true)
+        else
+          details(targeting_key, default_value: true)
+        end
+        expect(result).to have_attributes(value: false, variant: "off", reason: "DEFAULT", error_code: nil)
+      end
+    end
+
+    it "serves the caller's default with the reason DISABLED when disabled" do
+      hold("rollout-4" => rollout(100, state: "DISABLED"))
+
+      expect(details("user-00040", default_value: false)).to have_attributes(value: false, variant: nil, reason: "DISABLED", error_code: nil)
+    end
+
+    it "serves the caller's default with TYPE_MISMATCH when read as another type" do
+      hold("rollout-4" => rollout(100))
+
+      expect(client.fetch_string_details(flag_key: "rollout-4", default_value: "fallback",
+        evaluation_context: OpenFeature::SDK::EvaluationContext.new(targeting_key: "user-00040")))
+        .to have_attributes(value: "fallback", reason: "ERROR", error_code: "TYPE_MISMATCH")
+    end
+  end
+
   it "serves the newly held flags after they are replaced" do
     hold("new-checkout" => flag("off"))
     hold({"new-checkout" => flag("on")}, 2)

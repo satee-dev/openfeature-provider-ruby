@@ -48,7 +48,7 @@ RSpec.describe Satee::OpenFeature::Provider, "lifecycle" do
     transport.serve_file(flag_file(42), etag: '"r42"')
     api.set_provider_and_wait(provider)
 
-    expect(transport.uri.to_s).to eq("https://flags.satee.dev/v1/b0c0c965477220edb232a9cabcfb54fc/flags.json")
+    expect(transport.uri.to_s).to eq("https://flags.satee.dev/v2/b0c0c965477220edb232a9cabcfb54fc/flags.json")
     expect(transport.user_agent).to eq("satee-openfeature-ruby/#{Satee::OpenFeature::Provider::VERSION}")
   end
 
@@ -235,7 +235,7 @@ RSpec.describe Satee::OpenFeature::Provider, "lifecycle" do
 
     api.set_provider_and_wait(real)
 
-    expect(server.next_request.path).to eq("/v1/b0c0c965477220edb232a9cabcfb54fc/flags.json")
+    expect(server.next_request.path).to eq("/v2/b0c0c965477220edb232a9cabcfb54fc/flags.json")
     expect(status).to eq("READY")
   ensure
     api.shutdown

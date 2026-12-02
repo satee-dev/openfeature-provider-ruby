@@ -4,10 +4,11 @@ module Satee
       class Flag < Data
         attr_reader enabled: bool
         attr_reader variant: String
+        attr_reader share: Integer?
 
-        def self.new: (enabled: bool, variant: String) -> instance
+        def self.new: (enabled: bool, variant: String, ?share: Integer?) -> instance
 
-        def initialize: (enabled: bool, variant: String) -> void
+        def initialize: (enabled: bool, variant: String, ?share: Integer?) -> void
 
         def value: () -> bool
       end

@@ -1,0 +1,21 @@
+module Satee
+  module OpenFeature
+    class Provider
+      module Murmur3
+        MASK: Integer
+        C1: Integer
+        C2: Integer
+
+        def self.hash32: (String bytes, ?Integer seed) -> Integer
+
+        private
+
+        def self.scramble: (Integer block) -> Integer
+
+        def self.rotate: (Integer value, Integer bits) -> Integer
+
+        def self.finalize: (Integer hash) -> Integer
+      end
+    end
+  end
+end

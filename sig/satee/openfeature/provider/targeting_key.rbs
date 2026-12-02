@@ -1,0 +1,9 @@
+module Satee
+  module OpenFeature
+    class Provider
+      module TargetingKey
+        def self.utf8: (untyped value) -> String?
+      end
+    end
+  end
+end
