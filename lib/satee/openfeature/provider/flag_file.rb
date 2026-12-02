@@ -41,7 +41,6 @@ module Satee
           enabled = STATES.fetch(definition["state"]) do
             raise InvalidFlagFile, "#{flag} has a state other than \"ENABLED\" or \"DISABLED\""
           end
-          raise InvalidFlagFile, "#{flag} has targeting rules" if definition.key?("targeting")
           unless definition["variants"] == VARIANTS
             raise InvalidFlagFile, "#{flag} does not have exactly the variants on: true and off: false"
           end
@@ -51,9 +50,22 @@ module Satee
             raise InvalidFlagFile, "#{flag} has a defaultVariant other than \"on\" or \"off\""
           end
 
-          Flag.new(enabled:, variant:)
+          share = parse_share(flag, definition) if definition.key?("targeting")
+          Flag.new(enabled:, variant:, share:)
         end
-        private_class_method :parse_flag, :new
+
+        # The only targeting a flag may have, written in exactly one way, so no other JSON Logic from a file ever runs.
+        def self.parse_share(flag, definition)
+          targeting = definition["targeting"]
+          case targeting.is_a?(Hash) && targeting.keys == ["fractional"] && targeting["fractional"]
+          in [["on", Integer => share], ["off", Integer => rest]] if share >= 0 && rest >= 0 && share + rest == 100
+            raise InvalidFlagFile, "#{flag} has targeting but a defaultVariant other than \"off\"" unless definition["defaultVariant"] == "off"
+            share
+          else
+            raise InvalidFlagFile, "#{flag} has targeting other than a rollout to a share of users"
+          end
+        end
+        private_class_method :parse_flag, :parse_share, :new
 
         def initialize(revision:, flags:)
           @revision = revision
@@ -61,13 +73,13 @@ module Satee
           freeze
         end
 
-        # Keys added or removed, whose state changed, or that are enabled in both files with another variant. A
-        # disabled flag serves the caller's default, so its variant changing changes nothing.
+        # Keys added or removed, whose state changed, or that are enabled in both files with another variant or share.
+        # A disabled flag serves the caller's default, so its variant or share changing changes nothing.
         def changed_keys(previous)
           (flags.keys | previous.flags.keys).select do |key|
             now = flags[key]
             before = previous.flags[key]
-            now.nil? || before.nil? || now.enabled != before.enabled || (now.enabled && now.variant != before.variant)
+            now.nil? || before.nil? || now.enabled != before.enabled || (now.enabled && (now.variant != before.variant || now.share != before.share))
           end
         end
       end

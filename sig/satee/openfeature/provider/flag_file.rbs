@@ -17,6 +17,8 @@ module Satee
 
         def self.parse_flag: (String key, untyped definition) -> Flag
 
+        def self.parse_share: (String flag, Hash[String, untyped] definition) -> Integer
+
         def self.new: (revision: Integer, flags: Hash[String, Flag]) -> FlagFile
 
         def initialize: (revision: Integer, flags: Hash[String, Flag]) -> void

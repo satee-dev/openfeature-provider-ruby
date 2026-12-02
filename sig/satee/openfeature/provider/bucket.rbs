@@ -1,0 +1,15 @@
+module Satee
+  module OpenFeature
+    class Provider
+      module Bucket
+        def self.of: (String flag_key, String targeting_key) -> Integer
+
+        def self.input: (String flag_key, String targeting_key) -> String
+
+        private
+
+        def self.text: (String string) -> String
+      end
+    end
+  end
+end

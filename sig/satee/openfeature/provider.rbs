@@ -49,7 +49,9 @@ module Satee
 
       def replace_flags: (FlagFile flag_file) -> void
 
-      def resolve: (String flag_key, untyped default_value, Symbol type) -> ::OpenFeature::SDK::Provider::ResolutionDetails
+      def resolve: (String flag_key, untyped default_value, Symbol type, ?::OpenFeature::SDK::EvaluationContext? evaluation_context) -> ::OpenFeature::SDK::Provider::ResolutionDetails
+
+      def roll_out: (String flag_key, Integer share, untyped targeting_key) -> ::OpenFeature::SDK::Provider::ResolutionDetails
 
       def error: (untyped default_value, String code, String message) -> ::OpenFeature::SDK::Provider::ResolutionDetails
     end

@@ -112,10 +112,6 @@ RSpec.describe Satee::OpenFeature::Provider::FlagFile do
     "a flag that is not an object" => [->(_) { true }, 'flag "beta-banner" is not an object'],
     "an unknown state" => [->(f) { f.merge("state" => "ARCHIVED") }, state_reason],
     "a missing state" => [->(f) { f.except("state") }, state_reason],
-    "targeting rules" => [->(f) { f.merge("targeting" => {"if" => [true, "on", "off"]}) },
-      'flag "beta-banner" has targeting rules'],
-    "null targeting" => [->(f) { f.merge("targeting" => nil) }, 'flag "beta-banner" has targeting rules'],
-    "empty targeting" => [->(f) { f.merge("targeting" => {}) }, 'flag "beta-banner" has targeting rules'],
     "a missing variant" => [->(f) { f.merge("variants" => {"on" => true}) }, variants_reason],
     "an extra variant" => [->(f) { f.merge("variants" => f["variants"].merge("maybe" => true)) }, variants_reason],
     "a variant that is not a boolean" => [->(f) { f.merge("variants" => {"on" => 1, "off" => 0}) }, variants_reason],
@@ -125,6 +121,68 @@ RSpec.describe Satee::OpenFeature::Provider::FlagFile do
   }.each do |description, (change, reason)|
     it "refuses the whole file for #{description}" do
       refuse(JSON.generate(with_flag(change.call(flag))), reason)
+    end
+  end
+
+  describe "a rolled-out flag" do
+    def rollout(buckets, default_variant: "off", state: "ENABLED", **extra)
+      flag.merge("state" => state, "defaultVariant" => default_variant, "targeting" => {"fractional" => buckets, **extra})
+    end
+
+    it "reads its share" do
+      expect(parse(with_flag(rollout([["on", 10], ["off", 90]]))).flags.fetch("beta-banner"))
+        .to eq(Satee::OpenFeature::Provider::Flag.new(enabled: true, variant: "off", share: 10))
+    end
+
+    it "accepts the rollout at 0 and 100" do
+      shares = [[0, 100], [100, 0]].map { |on, off| parse(with_flag(rollout([["on", on], ["off", off]]))).flags.fetch("beta-banner").share }
+
+      expect(shares).to eq([0, 100])
+    end
+
+    it "reads a plain flag as having no share" do
+      expect(parse(valid).flags.fetch("beta-banner").share).to be_nil
+    end
+
+    targeting_reason = 'flag "beta-banner" has targeting other than a rollout to a share of users'
+    {
+      "another JSON Logic operator" => {"if" => [true, "on", "off"]},
+      "empty targeting" => {},
+      "null targeting" => nil,
+      "an extra key next to fractional" => {"fractional" => [["on", 10], ["off", 90]], "if" => []},
+      "a value to bucket on" => {"fractional" => [{"var" => "email"}, ["on", 10], ["off", 90]]},
+      "off before on" => {"fractional" => [["off", 90], ["on", 10]]},
+      "one bucket" => {"fractional" => [["on", 100]]},
+      "three buckets" => {"fractional" => [["on", 10], ["off", 80], ["on", 10]]},
+      "other variant names" => {"fractional" => [["yes", 10], ["no", 90]]},
+      "a missing weight" => {"fractional" => [["on"], ["off", 90]]},
+      "a negative weight" => {"fractional" => [["on", -10], ["off", 110]]},
+      "a fractional weight" => {"fractional" => [["on", 10.5], ["off", 89.5]]},
+      "a whole weight written with a fraction" => {"fractional" => [["on", 10.0], ["off", 90.0]]},
+      "a string weight" => {"fractional" => [["on", "10"], ["off", 90]]},
+      "a boolean weight" => {"fractional" => [["on", true], ["off", 90]]},
+      "weights that do not sum to 100" => {"fractional" => [["on", 1], ["off", 9]]},
+      "fractional that is not an array" => {"fractional" => "10%"}
+    }.each do |description, targeting|
+      it "refuses the whole file for #{description}" do
+        refuse(JSON.generate(with_flag(flag.merge("targeting" => targeting))), targeting_reason)
+      end
+    end
+
+    it "refuses the whole file for invalid targeting on a disabled flag" do
+      refuse(JSON.generate(with_flag(flag.merge("state" => "DISABLED", "targeting" => {}))), targeting_reason)
+    end
+
+    it "refuses the whole file for a rollout whose default variant is on" do
+      refuse(JSON.generate(with_flag(rollout([["on", 10], ["off", 90]], default_variant: "on"))),
+        'flag "beta-banner" has targeting but a defaultVariant other than "off"')
+    end
+
+    it "refuses the whole file for a member name repeated inside targeting" do
+      json = JSON.generate(with_flag(flag.merge("targeting" => {"fractional" => [["on", 10], ["off", 90]]})))
+        .sub('"fractional":', '"fractional":[],"fractional":')
+
+      refuse(json, "the file is not valid JSON or repeats a member name")
     end
   end
 
@@ -145,6 +203,20 @@ RSpec.describe Satee::OpenFeature::Provider::FlagFile do
         "quiet" => %w[DISABLED off], "added" => %w[DISABLED off])
 
       expect(current.changed_keys(previous)).to contain_exactly("flipped", "disabled", "removed", "added")
+    end
+
+    it "lists a flag enabled in both files whose share changed, or that went between plain and rolled out" do
+      rollout = ->(share, state = "ENABLED") {
+        {"state" => state, "variants" => {"on" => true, "off" => false}, "defaultVariant" => "off",
+         "targeting" => {"fractional" => [["on", share], ["off", 100 - share]]}}
+      }
+      plain = {"state" => "ENABLED", "variants" => {"on" => true, "off" => false}, "defaultVariant" => "off"}
+      before = parse("metadata" => {"revision" => 1},
+        "flags" => {"raised" => rollout.call(10), "kept" => rollout.call(50), "started" => plain, "ended" => rollout.call(10)})
+      after = parse("metadata" => {"revision" => 2},
+        "flags" => {"raised" => rollout.call(50), "kept" => rollout.call(50), "started" => rollout.call(10), "ended" => plain})
+
+      expect(after.changed_keys(before)).to contain_exactly("raised", "started", "ended")
     end
 
     it "lists nothing for the same flags" do

@@ -13,7 +13,7 @@ require_relative "recording_logger"
 module ConformanceSteps
   SUITE = File.expand_path("../conformance", __dir__)
   FIXTURE_KEY = "satee_server_7Rq2mXv9KpL4nTz8WbY3cHd6"
-  CAPABILITIES = %w[status events stale logs].freeze
+  CAPABILITIES = %w[status events stale logs non-string-targeting-key].freeze
   EVENTS = %w[PROVIDER_READY PROVIDER_STALE PROVIDER_ERROR PROVIDER_CONFIGURATION_CHANGED].freeze
 
   def self.read(path)
@@ -133,9 +133,15 @@ module ConformanceSteps
     /\A(?:#{pattern.delete_prefix("^").delete_suffix("$")})\z/
   end
 
+  # A context is passed only when the step names a targeting key, so a step without one has no context at all.
+  def evaluation_context(step)
+    OpenFeature::SDK::EvaluationContext.new(targeting_key: step.fetch("targetingKey")) if step.key?("targetingKey")
+  end
+
   def evaluate(step)
     evaluation = Thread.new do
-      client.public_send(:"fetch_#{step.fetch("type")}_details", flag_key: step.fetch("flag"), default_value: step.fetch("default"))
+      client.public_send(:"fetch_#{step.fetch("type")}_details", flag_key: step.fetch("flag"), default_value: step.fetch("default"),
+        evaluation_context: evaluation_context(step))
     end
     expect(evaluation.join(2)).not_to be_nil, "the evaluation did not return"
     details = evaluation.value
@@ -167,7 +173,7 @@ module ConformanceSteps
     secrets = keys.reject { |key| key.strip.empty? }.flat_map do |key|
       body = key.sub(/\Asatee_(server|client)_/, "")
       path_id = Digest::SHA256.hexdigest("satee-flags-v1:#{body}")[0, 32]
-      [key, body, path_id, "/v1/#{path_id}/flags.json"]
+      [key, body, path_id, "/v2/#{path_id}/flags.json"]
     end
     leaked = logger.lines.select { |_, message| secrets.any? { |secret| message.include?(secret) } }
     expect(leaked).to be_empty, "log lines leak the key: #{leaked}"
