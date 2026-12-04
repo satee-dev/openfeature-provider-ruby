@@ -1,6 +1,6 @@
 Release notes are on [GitHub Releases](https://github.com/satee-dev/satee-openfeature-provider-ruby/releases).
 
-## Unreleased
+## 0.3.1
 
 ### Changed
 
