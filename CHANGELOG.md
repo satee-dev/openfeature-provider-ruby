@@ -1,5 +1,12 @@
 Release notes are on [GitHub Releases](https://github.com/satee-dev/satee-openfeature-provider-ruby/releases).
 
+## Unreleased
+
+### Changed
+
+- The gem's homepage and documentation links point to the [Satee docs](https://satee.dev/docs/ruby/). The source
+  code, issues and release notes stay on GitHub.
+
 ## 0.3.0
 
 ### Added

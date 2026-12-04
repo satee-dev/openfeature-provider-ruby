@@ -1,6 +1,7 @@
 # satee-openfeature-provider
 
 An [OpenFeature](https://openfeature.dev) provider for reading [Satee](https://satee.dev) feature flags in Ruby.
+The full guide is in the [Satee docs](https://satee.dev/docs/ruby/).
 
 The provider downloads your flags from Satee, keeps them in memory, and polls for changes in the background. Reading a
 flag never waits on the network.
